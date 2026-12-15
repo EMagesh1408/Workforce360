@@ -1,0 +1,96 @@
+import { allShifts, allTeams, attList, leaveList, listUsers, workList } from '../db.js';
+import type { AppUser } from '../types.js';
+import { HttpError } from './http.js';
+import { visibleUserIds } from './scope.js';
+import { DEFAULT_SHIFT, addDays, datesBetween, isWorkingDay, today, type ShiftRules } from './time.js';
+
+export type RegisterFilters = { from: string; to: string; team?: string; user?: string };
+
+const LEAVE_RANK: Record<string, number> = { approved: 0, pending: 1, rejected: 2 };
+
+/**
+ * The daily register: one row per person per day with attendance, leave, hours, work and comments.
+ * Everyone sees only what they are allowed to: admins all people, team heads their team, employees themselves.
+ */
+export async function buildRegister(actor: AppUser, f: RegisterFilters) {
+  if (f.to < f.from || f.to > addDays(f.from, 30)) throw new HttpError(400, 'Choose up to 31 days at a time');
+
+  const visible = await visibleUserIds(actor);
+  let users = await listUsers({ activeOnly: true });
+  if (actor.role !== 'employee') users = users.filter((u) => u.role !== 'admin');
+  if (visible) users = users.filter((u) => visible.includes(u.id));
+  if (f.team) users = users.filter((u) => u.team === f.team);
+  if (f.user) users = users.filter((u) => u.id === f.user);
+  const ids = users.map((u) => u.id);
+
+  const shiftRows = await allShifts();
+  const shifts = new Map<string, ShiftRules>(shiftRows.map((s) => [s.id, {
+    name: s.name, startTime: s.start_time, endTime: s.end_time,
+    breakMinutes: s.break_minutes, graceMinutes: s.grace_minutes, workingDays: s.working_days ?? [1, 2, 3, 4, 5],
+  }]));
+  const [records, leaves, work, teamRows] = await Promise.all([
+    attList({ userIds: ids, from: f.from, to: f.to }),
+    leaveList({ userIds: ids, statuses: ['approved', 'pending', 'rejected'], fromLte: f.to, toGte: f.from }),
+    workList({ userIds: ids, from: f.from, to: f.to }),
+    allTeams(),
+  ]);
+  const teamByIdMap = new Map(teamRows.map((t) => [t.id, t]));
+  const recBy = new Map(records.map((r) => [`${r.user_id}|${r.date}`, r]));
+  const workBy = new Map(work.map((w) => [`${w.user_id}|${w.date}`, w]));
+  const leavesBy = new Map<string, typeof leaves>();
+  leaves.forEach((l) => leavesBy.set(String(l.user_id), [...(leavesBy.get(String(l.user_id)) ?? []), l]));
+
+  // Names for "assigned by" and team display, resolved in JS (no ORM joins).
+  const nameById = new Map(users.map((u) => [u.id, u.name]));
+  const missingAssigners = [...new Set(work.map((w) => w.assigned_by).filter((x): x is string => Boolean(x) && !nameById.has(x!)))];
+  if (missingAssigners.length) {
+    const extra = await listUsers({ ids: missingAssigners });
+    extra.forEach((u) => nameById.set(u.id, u.name));
+  }
+  const todayKey = today();
+  const rows: Record<string, unknown>[] = [];
+  for (const u of users) {
+    const shift = (u.shift ? shifts.get(u.shift) : undefined) ?? DEFAULT_SHIFT;
+    for (const date of datesBetween(f.from, f.to)) {
+      const key = `${u.id}|${date}`;
+      const rec = recBy.get(key);
+      const entry = workBy.get(key);
+      const leave = (leavesBy.get(String(u.id)) ?? [])
+        .filter((l) => l.from_date <= date && l.to_date >= date)
+        .sort((a, b) => LEAVE_RANK[a.status] - LEAVE_RANK[b.status])[0];
+
+      const working = isWorkingDay(date, shift);
+      // Skip days with nothing to show: days off, days before joining, and future days without leave or work.
+      if (!rec && !leave && !entry && (!working || date < u.joinDate || date > todayKey)) continue;
+
+      const approvedFull = leave?.status === 'approved' && !leave.half_day;
+      let status: string;
+      if (rec) status = rec.status;
+      else if (approvedFull) status = 'leave';
+      else if (!working) status = 'off';
+      else if (date > todayKey) status = 'scheduled';
+      else if (date === todayKey) status = 'not_in';
+      else status = 'absent';
+
+      rows.push({
+        key,
+        user: { id: u.id, name: u.name, team: u.team ? { id: u.team, name: teamByIdMap.get(u.team)?.name ?? '', color: teamByIdMap.get(u.team)?.color ?? '#7C3AED' } : null },
+        date,
+        checkIn: rec?.check_in ?? null,
+        checkOut: rec?.check_out ?? null,
+        open: Boolean(rec && rec.status !== 'absent' && !rec.check_out),
+        workedMinutes: rec && rec.status !== 'absent' ? rec.worked_minutes : 0,
+        lateMinutes: rec?.late_minutes ?? 0,
+        status,
+        leave: leave ? { status: leave.status, type: leave.type, reason: leave.reason, halfDay: leave.half_day } : null,
+        assignment: entry?.assignment ?? '',
+        assignedBy: entry?.assigned_by ? (nameById.get(entry.assigned_by) ?? null) : null,
+        workStatus: entry?.assignment || entry?.comments?.length ? (entry?.status ?? 'not_started') : null,
+        comments: (entry?.comments ?? []).map((c) => ({ byName: c.byName, text: c.text, at: c.at })),
+      });
+    }
+  }
+  if (rows.length > 3000) throw new HttpError(400, 'That is too many rows. Choose fewer days or a single team');
+  rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String((a.user as { name: string }).name).localeCompare((b.user as { name: string }).name));
+  return rows;
+}

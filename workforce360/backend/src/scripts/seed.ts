@@ -1,0 +1,35 @@
+import bcrypt from 'bcryptjs';
+import { insertUser, listUsers } from '../db.js';
+import { supabaseConfigured } from '../config.js';
+import { password as passwordRule } from '../utils/http.js';
+import { today } from '../utils/time.js';
+
+if (!supabaseConfigured) {
+  console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in backend/.env first (see README → Supabase setup).');
+  process.exit(1);
+}
+
+const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const adminPassword = process.env.ADMIN_PASSWORD || '';
+
+const admins = await listUsers({ roles: ['admin'] });
+if (admins.length) {
+  console.log('An admin already exists, so none was created.');
+} else {
+  const check = passwordRule.safeParse(adminPassword);
+  if (!email || !check.success) {
+    console.error('Set ADMIN_EMAIL and ADMIN_PASSWORD (10+ characters, letters and numbers) in backend/.env');
+    process.exit(1);
+  }
+  await insertUser({
+    name: process.env.ADMIN_NAME || 'System Admin',
+    email,
+    role: 'admin',
+    passwordHash: await bcrypt.hash(adminPassword, 12),
+    joinDate: today(),
+    mustChangePassword: false,
+  });
+  console.log(`Admin created: ${email}`);
+}
+
+console.log('Setup complete. The database holds only the admin account. Sign in, then create teams, shifts and people from the People page.');

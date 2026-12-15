@@ -1,0 +1,276 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  allShifts, attByUserDate, attList, attOpenFor, insertAttendance, leaveList, leaveOverlap,
+  listUsers, teamById, updateAttendance, type AttendanceRow, type TeamRow,
+} from '../db.js';
+import { requireRole } from '../middleware/auth.js';
+import { HttpError, dateKey, objectId, parse, timeOfDay } from '../utils/http.js';
+import { headedTeam, visibleUserIds } from '../utils/scope.js';
+import { markPermission, type Actor } from '../utils/rules.js';
+import { notify } from '../utils/notify.js';
+import { attendanceApi } from '../dto.js';
+import { DEFAULT_SHIFT, addDays, atTime, computeWork, now, shiftFor, shiftWindow, today, type ShiftRules } from '../utils/time.js';
+import type { AppUser } from '../types.js';
+
+export const attendanceRouter = Router();
+
+const HOUR = 3600 * 1000;
+
+const findOpen = (user: AppUser) => attOpenFor(user.id, new Date(Date.now() - 20 * HOUR).toISOString());
+
+export async function todayState(user: AppUser) {
+  const open = await findOpen(user);
+  const record = open ?? (await attByUserDate(user.id, today()));
+  return { record: record ? attendanceApi(record) : null, canCheckIn: !record, canCheckOut: Boolean(open) };
+}
+
+attendanceRouter.get('/today', async (req, res) => {
+  res.json(await todayState(req.user));
+});
+
+attendanceRouter.post('/check-in', requireRole('employee', 'team_head'), async (req, res) => {
+  const shift = await shiftFor(req.user);
+  const at = now();
+  // After midnight on a night shift, the day still belongs to yesterday.
+  let date = at.toISODate()!;
+  const yesterday = addDays(date, -1);
+  const prev = shiftWindow(yesterday, shift);
+  if (prev.end.toISODate() !== yesterday && at < prev.end) date = yesterday;
+
+  if (await findOpen(req.user)) throw new HttpError(409, 'You are already checked in');
+  if (await attByUserDate(req.user.id, date)) {
+    throw new HttpError(409, 'Attendance for today is already recorded');
+  }
+  if (await leaveOverlap(req.user.id, ['approved'], date, date, true)) {
+    throw new HttpError(409, 'You have approved leave today. Ask your admin if this is wrong');
+  }
+
+  const checkIn = at.toJSDate();
+  const record = await insertAttendance({ userId: req.user.id, date, checkIn, ...computeWork(date, shift, checkIn, null) });
+  res.status(201).json({ record: attendanceApi(record) });
+});
+
+attendanceRouter.post('/check-out', requireRole('employee', 'team_head'), async (req, res) => {
+  const record = await findOpen(req.user);
+  if (!record) throw new HttpError(409, 'There is no open check-in. Ask your admin to correct a missed day');
+  const checkOut = new Date();
+  const updated = await updateAttendance(record.id, {
+    checkOut,
+    ...computeWork(record.date, await shiftFor(req.user), new Date(record.check_in!), checkOut),
+  });
+  res.json({ record: attendanceApi(updated!) });
+});
+
+// History. Employees get their own; heads their team; admins everyone.
+attendanceRouter.get('/', async (req, res) => {
+  const q = parse(
+    z.object({ from: dateKey.optional(), to: dateKey.optional(), user: objectId.optional(), team: objectId.optional(), mine: z.enum(['true']).optional() }),
+    req.query,
+  );
+  let ids: string[] | null = q.mine ? [req.user.id] : await visibleUserIds(req.user);
+  if (q.team && !q.mine) {
+    ids = (await listUsers({ teamId: q.team, ids: ids ?? undefined })).map((u) => u.id);
+  }
+  if (q.user && ids && !ids.includes(q.user)) throw new HttpError(403, 'That person is not in your team');
+
+  const people = ids ? await listUsers({ ids }) : await listUsers();
+  const nameById = new Map(people.map((p) => [p.id, p.name]));
+  const records = await attList({
+    userIds: ids, userId: q.user,
+    from: q.from ?? addDays(today(), -30), to: q.to ?? today(),
+  });
+  res.json({
+    records: records.map((r) => attendanceApi(r, { _id: r.user_id, name: nameById.get(r.user_id) ?? '' })),
+  });
+});
+
+// Admin corrects a day, or adds one that was missed.
+attendanceRouter.put('/correct', requireRole('admin'), async (req, res) => {
+  const body = parse(
+    z.object({
+      user: objectId,
+      date: dateKey,
+      checkIn: timeOfDay,
+      checkOut: timeOfDay.nullable(),
+      reason: z.string().trim().min(3).max(300),
+    }),
+    req.body,
+  );
+  const user = await listUsers({ ids: [body.user] }).then((r) => r[0] ?? null);
+  if (!user || user.role === 'admin') throw new HttpError(404, 'Employee not found');
+
+  const shift = await shiftFor(user);
+  let inAt = atTime(body.date, body.checkIn);
+  // For night shifts, a small-hours time belongs to the following calendar day.
+  const window = shiftWindow(body.date, shift);
+  if (window.end.toISODate() !== body.date && body.checkIn < shift.endTime) inAt = inAt.plus({ days: 1 });
+  let outAt = body.checkOut ? atTime(inAt.toISODate()!, body.checkOut) : null;
+  if (outAt && outAt <= inAt) outAt = outAt.plus({ days: 1 });
+  if (inAt > now() || (outAt && outAt > now())) throw new HttpError(400, 'Times cannot be in the future');
+
+  const checkIn = inAt.toJSDate();
+  const checkOut = outAt?.toJSDate() ?? null;
+  const existing = await attByUserDate(user.id, body.date);
+  const corrections = [...(existing?.corrections ?? []), {
+    by: req.user.id,
+    at: new Date().toISOString(),
+    reason: body.reason,
+    previousCheckIn: existing?.check_in ?? null,
+    previousCheckOut: existing?.check_out ?? null,
+  }];
+  const calc = computeWork(body.date, shift, checkIn, checkOut);
+  const record = existing
+    ? await updateAttendance(existing.id, { checkIn, checkOut, ...calc, corrections })
+    : await insertAttendance({ userId: user.id, date: body.date, checkIn, checkOut, ...calc, corrections });
+
+  await notify([user.id], {
+    type: 'attendance',
+    title: 'Attendance corrected',
+    message: `${req.user.name} updated your attendance for ${body.date}: ${body.reason}`,
+    link: '/attendance',
+  });
+  res.json({ record: attendanceApi(record!) });
+});
+
+// ---- Team attendance marking -------------------------------------------------
+
+async function resolveTeam(actor: AppUser, teamId?: string): Promise<TeamRow> {
+  const team = actor.role === 'admin' ? (teamId ? await teamById(teamId) : null) : await headedTeam(actor);
+  if (!team) throw new HttpError(actor.role === 'admin' ? 400 : 403, actor.role === 'admin' ? 'Choose a team' : 'You are not assigned to lead a team');
+  return team;
+}
+
+/** Was the team head at work on that date? Approved leave and an absent mark both count as not at work. */
+async function headWasPresent(headId: string | null, date: string) {
+  if (!headId) return false;
+  const rec = await attByUserDate(headId, date);
+  return Boolean(rec && rec.status !== 'absent');
+}
+
+async function permissionFor(actor: AppUser, team: TeamRow, date: string) {
+  const own = await headedTeam(actor);
+  const a: Actor = { id: actor.id, role: actor.role as Actor['role'], headTeam: own?.id ?? null };
+  const daysBack = Math.round((new Date(today()).getTime() - new Date(date).getTime()) / 86400000);
+  return markPermission(a, { id: team.id, head: team.head_id ? String(team.head_id) : null }, { headWasPresent: await headWasPresent(team.head_id, date), daysBack });
+}
+
+attendanceRouter.get('/roster', requireRole('admin', 'team_head'), async (req, res) => {
+  const q = parse(z.object({ team: objectId.optional(), date: dateKey.optional() }), req.query);
+  const team = await resolveTeam(req.user, q.team);
+  const date = q.date ?? today();
+  const perm = await permissionFor(req.user, team, date);
+  const members = await listUsers({ teamId: team.id, activeOnly: true });
+  const memberIds = members.map((m) => m.id);
+  const [records, leaves, shiftRows] = await Promise.all([
+    attList({ userIds: memberIds, date }),
+    leaveList({ userIds: memberIds, statuses: ['approved'], fromLte: date, toGte: date }),
+    allShifts(),
+  ]);
+  const shiftMap = new Map(shiftRows.map((s) => [s.id, s]));
+  const rulesFor = (u: AppUser): ShiftRules => {
+    const s = u.shift ? shiftMap.get(u.shift) : undefined;
+    return s ? { name: s.name, startTime: s.start_time, endTime: s.end_time, breakMinutes: s.break_minutes, graceMinutes: s.grace_minutes, workingDays: s.working_days } : DEFAULT_SHIFT;
+  };
+  const rows = members.map((m) => {
+    const shift = rulesFor(m);
+    const rec: AttendanceRow | undefined = records.find((r) => r.user_id === m.id);
+    return {
+      id: m.id, name: m.name, designation: m.designation, isHead: m.role === 'team_head',
+      shift: { startTime: shift.startTime, endTime: shift.endTime },
+      onLeave: leaves.some((l) => l.user_id === m.id),
+      record: rec ? { status: rec.status, checkIn: rec.check_in, checkOut: rec.check_out, source: rec.source, workedMinutes: rec.worked_minutes, lateMinutes: rec.late_minutes } : null,
+      // A head cannot mark themselves; an admin covering for an absent head can.
+      locked: req.user.role === 'team_head' && m.id === req.user.id,
+    };
+  });
+  const head = team.head_id ? members.find((m) => m.id === String(team.head_id)) : null;
+  res.json({ team: { id: team.id, name: team.name, color: team.color, head: head ? { id: head.id, name: head.name } : null }, date, canMark: perm.ok, reason: perm.reason ?? null, members: rows });
+});
+
+attendanceRouter.post('/mark', requireRole('admin', 'team_head'), async (req, res) => {
+  const body = parse(
+    z.object({
+      team: objectId.optional(),
+      date: dateKey,
+      entries: z
+        .array(
+          z.object({
+            user: objectId,
+            // present: shift times. custom: the times given. half_day: first half of the shift. absent: no work.
+            status: z.enum(['present', 'custom', 'half_day', 'absent']),
+            checkIn: timeOfDay.optional(),
+            checkOut: timeOfDay.nullable().optional(),
+          }),
+        )
+        .min(1)
+        .max(200),
+    }),
+    req.body,
+  );
+  const team = await resolveTeam(req.user, body.team);
+  const perm = await permissionFor(req.user, team, body.date);
+  if (!perm.ok) throw new HttpError(403, perm.reason!);
+
+  const members = await listUsers({ teamId: team.id, activeOnly: true });
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const saved: string[] = [];
+  const skipped: { name: string; reason: string }[] = [];
+
+  for (const e of body.entries) {
+    const person = byId.get(e.user);
+    if (!person) { skipped.push({ name: 'Someone', reason: 'not in this team' }); continue; }
+    if (req.user.role === 'team_head' && person.id === req.user.id) { skipped.push({ name: person.name, reason: 'you cannot mark yourself' }); continue; }
+
+    const onLeave = await leaveOverlap(person.id, ['approved'], body.date, body.date, true);
+    if (onLeave && e.status !== 'absent') { skipped.push({ name: person.name, reason: 'has approved leave' }); continue; }
+
+    const existing = await attByUserDate(person.id, body.date);
+    if (existing && existing.source === 'self' && existing.status !== 'absent' && req.user.role === 'team_head') {
+      skipped.push({ name: person.name, reason: 'already checked in themselves. Ask an admin to correct it' });
+      continue;
+    }
+
+    const shift = await shiftFor(person);
+    const window = shiftWindow(body.date, shift);
+    let checkIn: Date | undefined;
+    let checkOut: Date | null = null;
+    let calc = { workedMinutes: 0, lateMinutes: 0, overtimeMinutes: 0, status: 'absent' as 'present' | 'late' | 'half_day' | 'absent' };
+
+    if (e.status !== 'absent') {
+      let inAt = window.start;
+      let outAt: typeof inAt | null = window.end <= now() ? window.end : null; // a shift still running has no check out yet
+      if (e.status === 'custom') {
+        if (!e.checkIn) { skipped.push({ name: person.name, reason: 'needs a check-in time' }); continue; }
+        inAt = atTime(body.date, e.checkIn);
+        if (window.end.toISODate() !== body.date && e.checkIn < shift.endTime) inAt = inAt.plus({ days: 1 });
+        outAt = null;
+        if (e.checkOut) { outAt = atTime(inAt.toISODate()!, e.checkOut); if (outAt <= inAt) outAt = outAt.plus({ days: 1 }); }
+      } else if (e.status === 'half_day') {
+        const scheduled = Math.max(0, window.end.diff(window.start, 'minutes').minutes - shift.breakMinutes);
+        outAt = window.start.plus({ minutes: scheduled / 2 });
+      }
+      if (inAt > now() || (outAt && outAt > now())) { skipped.push({ name: person.name, reason: 'time is in the future' }); continue; }
+      checkIn = inAt.toJSDate();
+      checkOut = outAt?.toJSDate() ?? null;
+      calc = computeWork(body.date, shift, checkIn, checkOut) as typeof calc;
+      if (e.status === 'half_day') calc.status = 'half_day';
+    }
+
+    const source = req.user.role === 'admin' ? 'admin' : 'lead';
+    if (existing) {
+      const corrections = [...(existing.corrections ?? []), {
+        by: req.user.id, at: new Date().toISOString(), reason: `Marked by ${req.user.name}`,
+        previousCheckIn: existing.check_in ?? null, previousCheckOut: existing.check_out ?? null,
+      }];
+      await updateAttendance(existing.id, { checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id, corrections });
+    } else {
+      await insertAttendance({ userId: person.id, date: body.date, checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id });
+    }
+    saved.push(person.id);
+    if (e.status === 'absent' || e.status === 'half_day') {
+      await notify([person.id], { type: 'attendance', title: e.status === 'absent' ? 'Marked absent' : 'Marked half day', message: `${req.user.name} marked you ${e.status === 'absent' ? 'absent' : 'half day'} on ${body.date}`, link: '/attendance' });
+    }
+  }
+  res.json({ saved: saved.length, skipped });
+});

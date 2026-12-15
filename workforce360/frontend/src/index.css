@@ -1,0 +1,204 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/source-serif-4';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-sans/700.css';
+
+/* Workforce360 design tokens — "Aurora Iris": deep space indigo, violet → indigo → cyan
+   aurora accents, on cool porcelain. The brass/navy token names are kept so every
+   existing utility class re-skins to the new palette in one place. */
+@theme {
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+
+  --color-ink: #16132e;          /* main text */
+  --color-slate: #5a5e7d;        /* secondary text */
+  --color-line: #e1e4f2;         /* borders on porcelain */
+  --color-canvas: #f4f5fb;       /* page background */
+  --color-navy: #0b0a24;         /* deepest surfaces: sidebar, sign in */
+  --color-navy-2: #171233;
+  --color-navy-3: #3b3485;
+  --color-brass: #7c3aed;        /* primary accent (violet) */
+  --color-brass-dark: #6d28d9;   /* accent used as text on light (passes contrast) */
+  --color-brass-light: #a78bfa;  /* accent on dark indigo only */
+  --color-glow: #c4b5fd;         /* soft lavender accent on dark */
+  --color-teal: #0f766e;
+  --color-sky: #2563eb;
+  --color-violet: #7c3aed;
+  --color-amber: #b45309;
+  --color-coral: #db2777;
+  --color-warn: #b45309;
+
+  /* Cool blue-grey neutrals, tinted toward indigo so greys stay in family. */
+  --color-slate-50: #f8f9fd;
+  --color-slate-100: #eef0f8;
+  --color-slate-200: #e1e4f2;
+  --color-slate-300: #c6cbe3;
+  --color-slate-400: #9ba1c0;
+  --color-slate-500: #767b9b;
+  --color-slate-600: #555a7a;
+  --color-slate-700: #3e4262;
+}
+
+html { color-scheme: light; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: var(--font-sans); color: var(--color-ink); -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  /* Porcelain with barely-there aurora washes (violet top-right, cyan top-left). */
+  background:
+    radial-gradient(900px 480px at 85% -10%, #7c3aed14, transparent 60%),
+    radial-gradient(800px 500px at -10% 0%, #06b6d412, transparent 55%),
+    var(--color-canvas);
+  background-attachment: fixed;
+}
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+::selection { background: #7c3aed; color: #fff; }
+:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; border-radius: 6px; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: #c6cbe3; border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #7c3aed; background-clip: content-box; border: 2px solid transparent; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- surfaces ---------- */
+.card {
+  background: linear-gradient(180deg, #ffffff, #fbfbff);
+  border: 1px solid #e1e4f2; border-radius: 16px;
+  box-shadow: 0 1px 2px rgb(23 18 51 / .04), 0 12px 32px -16px rgb(23 18 51 / .14);
+}
+.card-hover { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.card-hover:hover { transform: translateY(-3px); border-color: #a78bfa66; box-shadow: 0 2px 4px rgb(23 18 51 / .05), 0 22px 44px -18px rgb(79 70 229 / .28); }
+
+.sidebar-bg {
+  background:
+    radial-gradient(460px 340px at 110% -5%, #7c3aed38, transparent 60%),
+    radial-gradient(380px 320px at -20% 100%, #06b6d42e, transparent 60%),
+    radial-gradient(300px 240px at 0% 45%, #db27771f, transparent 60%),
+    linear-gradient(180deg, #171233 0%, #0b0a24 55%, #07061a 100%);
+}
+.glass { background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .10); backdrop-filter: blur(8px); }
+.text-gradient-brass { background: linear-gradient(92deg, #ddd6fe, #a78bfa 45%, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.text-aurora {
+  background: linear-gradient(100deg, #ddd6fe, #c084fc, #f0abfc, #818cf8, #22d3ee, #fbbf24, #ddd6fe);
+  background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: aurora-pan 7s linear infinite;
+}
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+/* Same aurora sweep, deeper stops so it stays readable on white backgrounds. */
+.text-aurora-light {
+  background: linear-gradient(100deg, #6d28d9, #a21caf, #4f46e5, #0891b2, #b45309, #6d28d9);
+  background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: aurora-pan 7s linear infinite;
+}
+
+/* ---------- controls ---------- */
+.field {
+  width: 100%; border: 1px solid #e1e4f2; background: #fff; color: #16132e; border-radius: 10px;
+  padding: .55rem .8rem; font-size: .9rem; box-shadow: inset 0 1px 2px rgb(23 18 51 / .03);
+  transition: border-color .15s, box-shadow .15s;
+}
+.field::placeholder { color: #9ba1c0; }
+.field:hover:not(:disabled) { border-color: #b9bfe0; }
+.field:focus { border-color: #7c3aed; outline: none; box-shadow: 0 0 0 4px #7c3aed22; }
+.field:disabled { background: #f4f5fb; color: #767b9b; }
+
+/* Dark glass field for the cinematic sign-in screen. */
+.input-dark {
+  width: 100%; border-radius: 12px; border: 1px solid rgb(255 255 255 / .14);
+  background: rgb(255 255 255 / .06); color: #fff; padding: .7rem .9rem; font-size: .95rem;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .06); transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.input-dark::placeholder { color: #8b93b8; }
+.input-dark:hover { border-color: rgb(167 139 250 / .5); }
+.input-dark:focus { outline: none; border-color: #a78bfa; background: rgb(255 255 255 / .09); box-shadow: 0 0 0 4px rgb(124 58 237 / .25); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: 10px;
+  padding: .55rem 1.05rem; font-weight: 600; font-size: .875rem; cursor: pointer; white-space: nowrap;
+  transition: background .15s, border-color .15s, box-shadow .15s, transform .12s;
+}
+.btn:active { transform: translateY(1px) scale(.99); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary { background: linear-gradient(135deg, #4f46e5, #171233 75%); color: #f5f3ff; box-shadow: 0 6px 16px -6px rgb(79 70 229 / .55); }
+.btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #6366f1, #241a4d 75%); box-shadow: 0 8px 20px -6px rgb(79 70 229 / .6); }
+.btn-brass { background: linear-gradient(135deg, #8b5cf6, #6d28d9 60%, #4f46e5); color: #fff; box-shadow: 0 6px 16px -6px rgb(124 58 237 / .6); }
+.btn-brass:hover:not(:disabled) { background: linear-gradient(135deg, #a78bfa, #7c3aed 60%, #6366f1); }
+/* Animated aurora gradient, used for hero CTAs (sign in, back to top). */
+.btn-aurora {
+  background: linear-gradient(115deg, #7c3aed, #d946ef 30%, #4f46e5 55%, #06b6d4 80%, #f59e0b, #7c3aed); background-size: 240% 100%;
+  color: #fff; box-shadow: 0 10px 28px -8px rgb(124 58 237 / .65), inset 0 1px 0 rgb(255 255 255 / .25);
+  animation: aurora-pan 6s linear infinite;
+}
+.btn-aurora:hover:not(:disabled) { filter: brightness(1.12); }
+.btn-dark { background: #0b0a24; color: #f5f3ff; }
+.btn-dark:hover:not(:disabled) { background: #241a4d; }
+.btn-ghost { background: #fff; border: 1px solid #e1e4f2; color: #16132e; box-shadow: 0 1px 2px rgb(23 18 51 / .04); }
+.btn-ghost:hover:not(:disabled) { border-color: #7c3aed; background: #fbfaff; box-shadow: 0 4px 12px -6px rgb(124 58 237 / .45); }
+.btn-danger { background: #fff; border: 1px solid #f3c3d3; color: #be123c; }
+.btn-danger:hover:not(:disabled) { background: #fdf2f5; }
+
+.chip {
+  border-radius: 999px; padding: .38rem .9rem; font-size: .82rem; font-weight: 500;
+  border: 1px solid #e1e4f2; background: #fff; color: #3730a3; cursor: pointer; transition: all .15s;
+}
+.chip:hover { border-color: #7c3aed; transform: translateY(-1px); }
+.chip[aria-pressed='true'] { background: linear-gradient(135deg, #4f46e5, #171233); border-color: #171233; color: #f5f3ff; box-shadow: 0 6px 14px -6px rgb(79 70 229 / .55); }
+
+/* Underlined tabs fallback (the Tabs component renders premium pills). */
+.tab { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .15rem; font-size: .9rem; color: #5a5e7d; border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; cursor: pointer; }
+.tab:hover { color: #16132e; }
+.tab[aria-selected='true'] { color: #16132e; font-weight: 600; border-bottom-color: #7c3aed; }
+
+/* ---------- tables ---------- */
+.table-wrap { overflow-x: auto; }
+table.t { width: 100%; border-collapse: collapse; font-size: .875rem; }
+table.t th {
+  text-align: left; font-weight: 700; font-size: .68rem; letter-spacing: .09em; text-transform: uppercase;
+  color: #555a7a; background: linear-gradient(180deg, #f7f8fd, #eef0f8); padding: .7rem .9rem;
+  border-bottom: 1px solid #e1e4f2; white-space: nowrap; position: sticky; top: 0;
+}
+table.t td { padding: .78rem .9rem; border-bottom: 1px solid #eceef7; vertical-align: middle; }
+table.t tbody tr { transition: background .12s; }
+table.t tbody tr:hover { background: #7c3aed0d; }
+table.t tbody tr.click { cursor: pointer; }
+
+/* ---------- motion ---------- */
+@keyframes slide-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.slide-in { animation: slide-in .25s cubic-bezier(.22,1,.36,1) both; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.fade { animation: fade .2s both; }
+@keyframes rise { from { transform: translateY(12px) scale(.99); opacity: 0; } to { transform: none; opacity: 1; } }
+.rise { animation: rise .28s cubic-bezier(.22,1,.36,1) both; }
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.page-in { animation: page-in .32s cubic-bezier(.22,1,.36,1) both; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skeleton {
+  border-radius: 10px; color: transparent !important; user-select: none; pointer-events: none;
+  background: linear-gradient(90deg, #eef0f8 25%, #f8f9fd 50%, #eef0f8 75%); background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+@keyframes aurora-pan { from { background-position: 0% 50%; } to { background-position: 220% 50%; } }
+@keyframes orb-drift-a { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(60px,-40px) scale(1.15); } }
+@keyframes orb-drift-b { 0%,100% { transform: translate(0,0) scale(1.1); } 50% { transform: translate(-70px,50px) scale(.95); } }
+@keyframes twinkle { 0%,100% { opacity: .15; transform: scale(.8);} 50% { opacity: .9; transform: scale(1.25);} }
+@keyframes float-y { 0%,100% { transform: translateY(0);} 50% { transform: translateY(-8px);} }
+@keyframes rotate360 { to { transform: rotate(360deg); } }
+.beam-spin { animation: rotate360 7s linear infinite; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.animate-marquee { animation: marquee 30s linear infinite; }
+/* Breathing glow for the login card (paired with the rotating beam border). */
+@keyframes card-glow {
+  from { box-shadow: 0 24px 60px -28px rgba(124,58,237,.28), 0 0 0 0 rgba(124,58,237,.10); }
+  to { box-shadow: 0 26px 72px -24px rgba(124,58,237,.48), 0 0 34px -4px rgba(139,92,246,.38); }
+}
+.card-glow { animation: card-glow 3.5s ease-in-out infinite alternate; }
+
+/* Animated multi-colour brand bar for the top of the login page. */
+.brand-bar {
+  background: linear-gradient(90deg, #7c3aed, #d946ef, #06b6d4, #f59e0b, #7c3aed);
+  background-size: 220% 100%; animation: aurora-pan 9s linear infinite;
+}
+.orb-a { animation: orb-drift-a 14s ease-in-out infinite; }
+.orb-b { animation: orb-drift-b 18s ease-in-out infinite; }
+.star { animation: twinkle 3.2s ease-in-out infinite; }
+.float-y { animation: float-y 5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

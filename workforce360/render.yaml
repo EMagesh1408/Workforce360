@@ -1,0 +1,25 @@
+# Render Blueprint for the API. Dashboard > New > Blueprint, then pick this repository.
+services:
+  - type: web
+    name: workforce360-api
+    runtime: node
+    rootDir: backend
+    plan: free            # use "starter" for an always-on server (no slow cold starts)
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "2"
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: SUPABASE_URL
+        sync: false       # your Supabase project URL
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false       # service_role secret key (server only)
