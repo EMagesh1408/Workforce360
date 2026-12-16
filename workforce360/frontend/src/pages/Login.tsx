@@ -30,7 +30,7 @@ export default function Login() {
 
   return (
     <div className="flex min-h-[100svh] flex-col bg-[#FCFCFD] text-ink">
-      <header className="flex items-center justify-between gap-3 px-5 py-5 sm:px-8">
+      <header className="flex items-center justify-between gap-3 px-5 py-4 sm:px-8 sm:py-5">
         <span className="flex items-center gap-2.5">
           <span className="group relative grid size-9 overflow-hidden place-items-center rounded-[11px] bg-gradient-to-br from-violet-600 to-indigo-600 font-display text-base font-bold text-white shadow-md shadow-violet-600/25">W<span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]" aria-hidden /></span>
           <span className="font-display text-lg font-semibold tracking-tight">Workforce<span className="text-brass-dark">360</span></span>
@@ -42,8 +42,8 @@ export default function Login() {
           <div className="orb-a pointer-events-none absolute left-1/2 top-[42%] size-[420px] rounded-full opacity-70 blur-3xl" style={{ marginLeft: -210, marginTop: -210, background: 'radial-gradient(circle, rgba(139,92,246,.35), rgba(34,211,238,.18) 55%, transparent 70%)' }} aria-hidden />
           <div className="card-glow relative overflow-hidden rounded-[21px] p-[1.5px]">
             <span className="beam-spin absolute left-1/2 top-1/2 size-[640px]" style={{ marginLeft: -320, marginTop: -320, background: 'conic-gradient(from 0deg, transparent 0deg, #8b5cf6 55deg, #6366f1 115deg, transparent 175deg, transparent 360deg)' }} aria-hidden />
-            <form onSubmit={submit} className="relative rounded-[20px] bg-white p-7 sm:p-8">
-            <span className="absolute inset-x-8 top-0 h-[3px] rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400" aria-hidden />
+            <form onSubmit={submit} className="relative rounded-[20px] bg-white p-6 sm:p-8">
+            <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400" aria-hidden />
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h1 className="font-display text-[1.65rem] font-semibold leading-tight text-ink">Welcome back</h1>
@@ -93,14 +93,14 @@ export default function Login() {
                 {!busy && <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-[450%]" aria-hidden />}
               </button>
               {busy && slow && <p role="status" className="text-xs text-slate">The server is waking up after a quiet spell. This can take up to a minute.</p>}
-              {!busy && <p className="text-center text-[11px] text-slate-400">Press <kbd className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-500 shadow-[0_1px_0_rgba(23,18,51,.08)]">Enter</kbd> to sign in</p>}
+              {!busy && <p className="hidden text-center text-[11px] text-slate-400 sm:block">Press <kbd className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-500 shadow-[0_1px_0_rgba(23,18,51,.08)]">Enter</kbd> to sign in</p>}
             </div>
 
             <p className="mt-5 text-xs leading-relaxed text-slate">
               Forgot your password? Ask your admin for a temporary one.
             </p>
 
-            <div className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5" aria-hidden>
+            <div className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5 [@media(max-height:820px)]:hidden" aria-hidden>
               {([['key', 'Encrypted', 'session'], ['users', 'Role-based', 'access'], ['check', 'Instant', 'revocation']] as const).map(([icon, a, b]) => (
                 <div key={a} className="flex flex-col items-center gap-1.5 text-center">
                   <span className="text-brass-dark"><Icon name={icon} size={18} /></span>
@@ -117,7 +117,7 @@ export default function Login() {
         </motion.div>
       </main>
 
-      <footer className="relative z-10 px-4 pb-5 text-center text-xs leading-relaxed text-slate-500">
+      <footer className="relative z-10 mx-auto w-full max-w-[340px] px-4 pb-5 text-center text-xs leading-relaxed text-slate-500">
         Designed and developed by <b className="font-semibold text-slate-700">Magesh Kumar E</b> · © {new Date().getFullYear()} Workforce360. All rights reserved.
       </footer>
 
