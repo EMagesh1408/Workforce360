@@ -76,7 +76,7 @@ export default function Layout() {
       <aside className="hidden lg:flex lg:w-72 lg:h-screen lg:sticky lg:top-0 flex-col p-5 sidebar-bg text-white border-r border-white/10 shadow-2xl">
         <div className="px-1 pb-6 mb-6 border-b border-white/10">
           <div className="flex items-center gap-3.5">
-            <span className="size-11 rounded-2xl bg-gradient-to-br from-brass-light to-brass grid place-items-center text-navy font-display font-bold text-xl shadow-lg shadow-brass/40 ring-1 ring-white/40">W</span>
+            <span className="size-11 rounded-2xl grid place-items-center text-white font-display font-bold text-xl shadow-lg shadow-[#5F68C3]/40 ring-1 ring-white/40" style={{ background: 'linear-gradient(135deg,#5F68C3,#48509E)' }}>W</span>
             <span className="min-w-0">
               <span className="block font-display text-[1.35rem] leading-tight font-semibold tracking-tight">Workforce<span className="text-gradient-brass">360</span></span>
               <span className="block text-[10px] uppercase tracking-[0.18em] text-[#9BA3CC] mt-0.5 truncate">{ORG || 'People operations, beautifully organised'}</span>
@@ -93,7 +93,7 @@ export default function Layout() {
         </nav>
         <div className="glass rounded-2xl p-4 mt-4 shadow-xl shadow-black/20">
           <div className="flex items-center gap-3">
-            <Avatar name={user.name} color="#7C3AED" size={42} />
+            <Avatar name={user.name} color="#5F68C3" size={42} />
             <div className="min-w-0 flex-1">
               <p className="font-semibold truncate leading-tight">{user.name}</p>
               <p className="text-[#9BA3CC] text-xs truncate">{roleLabel[user.role] ?? user.role}{user.headedTeam ? ` · ${user.headedTeam.name}` : ''}</p>
@@ -107,14 +107,14 @@ export default function Layout() {
 
       <div className="flex-1 min-w-0 pb-28 lg:pb-0 flex flex-col min-h-screen">
         <header className="sticky top-0 z-30 flex items-center gap-3 px-4 sm:px-8 h-16 bg-canvas/80 backdrop-blur-xl border-b border-line/70 shadow-[0_10px_36px_-18px_rgb(15,23,41,.25)]">
-          <span className="lg:hidden flex items-center gap-2.5 font-display text-lg font-semibold"><span className="size-8 rounded-xl bg-gradient-to-br from-brass-light to-brass grid place-items-center text-navy text-sm font-bold shadow-md shadow-brass/40">W</span>Workforce<span className="text-brass-dark -ml-2.5">360</span></span>
+          <span className="lg:hidden flex items-center gap-2.5 font-display text-lg font-semibold"><span className="size-8 rounded-xl grid place-items-center text-white text-sm font-bold shadow-md shadow-[#5F68C3]/40" style={{ background: 'linear-gradient(135deg,#5F68C3,#48509E)' }}>W</span>Workforce<span className="text-[#5F68C3] -ml-2.5">360</span></span>
           <h2 className="hidden lg:flex items-center gap-3 text-base font-semibold text-ink"><span className="h-5 w-1 rounded-full bg-gradient-to-b from-brass-light to-brass" aria-hidden />{TITLES[pathname] ?? (pathname.startsWith('/teams/') ? 'Team' : '')}</h2>
           <div className="ml-auto flex items-center gap-2 relative">
             <button className="btn btn-ghost !px-3 !rounded-full relative shadow-sm" aria-label={`Notifications, ${unread} unread`} aria-expanded={open} onClick={togglePanel}>
               <Icon name="bell" />{unread > 0 && <span className="absolute -top-1 -right-1 bg-gradient-to-br from-coral to-[#8a3626] text-white rounded-full text-[10px] font-bold min-w-4 h-4 px-0.5 grid place-items-center ring-2 ring-canvas shadow">{unread}</span>}
             </button>
             <button className="flex items-center gap-2.5 rounded-full border border-line bg-white/90 py-1 pl-1 pr-2.5 sm:pr-3 shadow-sm transition hover:border-brass hover:shadow" onClick={() => { setMenu(!menu); setOpen(false); }} aria-expanded={menu} aria-label="Account menu">
-              <Avatar name={user.name} color="#7C3AED" size={32} />
+              <Avatar name={user.name} color="#5F68C3" size={32} />
               <span className="hidden sm:block text-left leading-tight">
                 <span className="block text-[13px] font-semibold truncate max-w-[9rem]">{user.name}</span>
                 <span className="block text-[11px] text-slate truncate max-w-[9rem]">{roleLabel[user.role] ?? user.role}</span>
@@ -125,7 +125,7 @@ export default function Layout() {
               <button className="fixed inset-0 z-30 cursor-default" aria-label="Close account menu" tabIndex={-1} onClick={() => setMenu(false)} />
               <div className="absolute right-0 top-[calc(100%+8px)] z-40 w-72 rounded-2xl border border-line bg-white p-2 shadow-2xl shadow-navy/20 fade origin-top-right">
                 <div className="flex items-center gap-3 px-3 py-2.5">
-                  <Avatar name={user.name} color="#7C3AED" size={44} />
+                  <Avatar name={user.name} color="#5F68C3" size={44} />
                   <div className="min-w-0">
                     <p className="font-semibold truncate leading-tight">{user.name}</p>
                     <p className="text-xs text-slate truncate">{user.email}</p>
@@ -176,7 +176,7 @@ export default function Layout() {
       {more && (<>
         <button className="lg:hidden fixed inset-0 z-30 bg-navy/50 backdrop-blur-[2px] fade cursor-default" aria-label="Close menu" tabIndex={-1} onClick={() => setMore(false)} />
         <div className="lg:hidden fixed z-40 inset-x-3 bottom-24 rounded-3xl sidebar-bg text-white border border-white/10 shadow-2xl p-3 rise" role="menu">
-          <div className="flex items-center gap-3 px-2 pb-3 mb-2 border-b border-white/10"><Avatar name={user.name} color="#7C3AED" /><div className="min-w-0"><p className="font-semibold truncate">{user.name}</p><p className="text-xs text-[#9BA3CC] truncate">{roleLabel[user.role] ?? user.role}{user.headedTeam ? ` · ${user.headedTeam.name}` : ''}</p></div></div>
+          <div className="flex items-center gap-3 px-2 pb-3 mb-2 border-b border-white/10"><Avatar name={user.name} color="#5F68C3" /><div className="min-w-0"><p className="font-semibold truncate">{user.name}</p><p className="text-xs text-[#9BA3CC] truncate">{roleLabel[user.role] ?? user.role}{user.headedTeam ? ` · ${user.headedTeam.name}` : ''}</p></div></div>
           {[...items.filter((i) => !i.main), { to: '/password', label: 'Change password', icon: 'key', main: false }].map((i) => (
             <NavLink key={i.to} to={i.to} role="menuitem" className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium transition ${isActive ? 'bg-white/10 text-white ring-1 ring-white/15' : 'text-[#C7CDF2] hover:bg-white/5 hover:text-white'}`}><span className="text-brass-light"><Icon name={i.icon} size={19} /></span>{i.label}</NavLink>))}
           <button role="menuitem" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium text-[#f0a08e] hover:bg-coral/15 transition" onClick={logout}><Icon name="out" size={19} />Sign out</button>

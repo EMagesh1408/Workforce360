@@ -45,8 +45,8 @@ export const Label = ({ text, children }: { text: string; children: ReactNode })
   <label className="block text-[13px] font-semibold text-slate-700"><span className="mb-1.5 block">{text}</span>{children}</label>
 );
 export const Segmented = <T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) => (
-  <div className="inline-flex flex-wrap gap-1 rounded-full border border-line bg-white/90 p-1 shadow-sm [&_.chip]:border-transparent [&_.chip]:shadow-none" role="group">
-    {options.map(([v, l]) => <button key={v} type="button" className="chip" aria-pressed={value === v} onClick={() => onChange(v)}>{l}</button>)}
+  <div className="inline-flex min-w-0 max-w-full flex-nowrap gap-1 overflow-x-auto rounded-full border border-line bg-white/90 p-1 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_.chip]:border-transparent [&_.chip]:shadow-none" role="group">
+    {options.map(([v, l]) => <button key={v} type="button" className="chip whitespace-nowrap" aria-pressed={value === v} onClick={() => onChange(v)}>{l}</button>)}
   </div>
 );
 
