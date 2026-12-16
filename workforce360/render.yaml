@@ -6,9 +6,9 @@ services:
     rootDir: backend
     plan: free            # use "starter" for an always-on server (no slow cold starts)
     buildCommand: npm install --include=dev && npm run build
-    # Start rebuilds first on purpose: guarantees dist/index.js exists even if the
-    # service was created manually with a wrong/incomplete build command.
-    startCommand: npm install --include=dev && npm run build && npm start
+    # Start rebuilds (tsc only, a few seconds) so dist/index.js always exists; the
+    # expensive npm install stays in the build step, keeping cold starts fast.
+    startCommand: npm run build && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION

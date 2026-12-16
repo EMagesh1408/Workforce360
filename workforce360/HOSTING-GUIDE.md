@@ -72,7 +72,7 @@ Keep these two values handy for Step 2.
 **New → Web Service** → connect the repo → configure **exactly**:
 - Root Directory: `backend`
 - Build Command: `npm install --include=dev && npm run build`
-- Start Command: `npm install --include=dev && npm run build && npm start`
+- Start Command: `npm run build && npm start`
   (the start command rebuilds on purpose, so `dist/index.js` always exists)
 - Environment variables: add the table from Step 2A.3 above.
 
@@ -230,7 +230,7 @@ it is written to be safe to re-run for table creation).
 |---|---|---|
 | Login says “Database is not configured…” | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` missing or wrong in Render | Dashboard → your service → Environment → re-check both values → redeploy |
 | Login returns 500 | Schema not run, or anon key used instead of service-role key | Re-run `schema.sql` in SQL Editor; copy the **service_role** key |
-| `Cannot find module '…/backend/dist/index.js'` at startup | Build command / Root Directory wrong on the Render service, so `tsc` never ran | Settings → Root Directory `backend`, Build `npm install --include=dev && npm run build`, Start `npm install --include=dev && npm run build && npm start` → **Clear build cache & deploy** |
+| `Cannot find module '…/backend/dist/index.js'` at startup | Build command / Root Directory wrong on the Render service, so `tsc` never ran | Settings → Root Directory `backend`, Build `npm install --include=dev && npm run build`, Start `npm run build && npm start` → **Clear build cache & deploy** |
 | Frontend loads, but API calls return HTML / 404 | `frontend/vercel.json` still has `YOUR-API-NAME` placeholder | Fix hostname to your Render host, push, redeploy Vercel |
 | First visit very slow (~1 min), then fine | Free Render sleep/cold start | Step 5 (UptimeRobot) or paid plan |
 | Seed says an admin already exists | Correct behaviour — seed runs once | Sign in with that admin; create everyone else in the app |

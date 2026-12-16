@@ -146,35 +146,49 @@ export default function Login() {
   );
 }
 
-/** Full-screen sequence shared by sign in and sign out: aurora rings expand, the dial draws, a check lands. */
+/** Welcome sequence shared by sign in and sign out: dial settles, check pops, words rise in. */
 export function Cinematic({ text, sub }: { text: string; sub: string }) {
   const reduce = useReducedMotion();
+  const words = text.split(' ');
   return (
     <motion.div className="fixed inset-0 z-[70] grid place-items-center text-center text-white overflow-hidden"
-      style={{ background: 'radial-gradient(900px 560px at 50% 20%, #4c1d9540, transparent 60%), radial-gradient(700px 500px at 80% 90%, #0e749033, transparent 55%), linear-gradient(180deg, #0d0b28, #07061a)' }}
+      style={{ background: 'radial-gradient(900px 560px at 50% 18%, #4c1d9540, transparent 60%), radial-gradient(700px 500px at 82% 92%, #0e749033, transparent 55%), linear-gradient(180deg, #0d0b28, #07061a)' }}
       initial={{ clipPath: 'circle(0% at 50% 50%)' }} animate={{ clipPath: 'circle(150% at 50% 50%)' }} exit={{ opacity: 0, clipPath: 'circle(0% at 50% 50%)' }}
       transition={{ duration: .7, ease: [0.76, 0, 0.24, 1] }} role="status" aria-live="polite">
       <AuroraBg />
-      <div className="relative px-6">
-        <div className="relative mx-auto w-[260px] h-[260px]">
-          {!reduce && [0, .8, 1.6].map((d) => (
-            <motion.span key={d} className="absolute inset-0 rounded-full border border-violet-400/50" aria-hidden
-              initial={{ scale: .55, opacity: .8 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ duration: 2.4, repeat: Infinity, delay: d, ease: 'easeOut' }} />
+      <div className="relative w-full max-w-[560px] px-6">
+        <motion.p initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .15, duration: .5 }}
+          className="text-[11px] font-bold uppercase tracking-[0.34em] text-violet-300">
+          Workforce360
+        </motion.p>
+
+        <motion.div initial={{ opacity: 0, scale: .9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: .3, duration: .65, ease: [0.22, 1, 0.36, 1] }}
+          className="relative mx-auto mt-6 w-fit">
+          {!reduce && <span className="absolute -inset-4 rounded-full border border-dashed border-violet-300/35" style={{ animation: 'rotate360 24s linear infinite' }} aria-hidden />}
+          <Dial size={190} />
+          <motion.div initial={{ opacity: 0, scale: 0, rotate: -30 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: .75, type: 'spring', stiffness: 260, damping: 16 }}
+            className="absolute -bottom-5 left-1/2 z-10 grid size-14 place-items-center rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-cyan-400 shadow-[0_0_36px_6px_rgb(217_70_239/.45)] ring-2 ring-white/40" style={{ marginLeft: -28 }} aria-hidden>
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+              <motion.path d="M4 12.5l5 5L19.5 6.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 1, duration: .4, ease: 'easeOut' }} />
+            </svg>
+          </motion.div>
+        </motion.div>
+
+        <motion.h2 className="mt-12 font-display text-4xl font-semibold leading-tight sm:text-5xl" initial="hidden" animate="show"
+          variants={{ hidden: {}, show: { transition: { staggerChildren: .09, delayChildren: .55 } } }}>
+          {words.map((w, i) => (
+            <motion.span key={i} variants={{ hidden: { opacity: 0, y: 26 }, show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 120, damping: 20 } } }}
+              className={`mr-[0.24em] inline-block last:mr-0 ${i === words.length - 1 ? 'text-aurora' : ''}`}>
+              {w}
+            </motion.span>
           ))}
-          {!reduce && <span className="absolute -inset-5 rounded-full border border-dashed border-violet-300/30" style={{ animation: 'rotate360 22s linear infinite' }} aria-hidden />}
-          <Dial size={260} />
-        </div>
-        <motion.div initial={{ opacity: 0, scale: 0, rotate: -30 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: .55, type: 'spring', stiffness: 260, damping: 16 }}
-          className="mx-auto -mt-3 grid size-16 place-items-center rounded-full bg-gradient-to-br from-violet-500 via-indigo-500 to-cyan-400 shadow-[0_0_36px_6px_rgb(124_58_237/.55)] ring-2 ring-white/40" aria-hidden>
-          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-            <motion.path d="M4 12.5l5 5L19.5 6.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: .8, duration: .45, ease: 'easeOut' }} />
-          </svg>
+        </motion.h2>
+
+        <motion.div className="mx-auto mt-6 h-[3px] w-44 overflow-hidden rounded-full bg-white/10" aria-hidden>
+          <motion.div className="h-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-cyan-300" initial={{ width: '0%' }} animate={{ width: '100%' }} transition={{ delay: .5, duration: 1.3, ease: 'easeInOut' }} />
         </motion.div>
-        <motion.h2 className="text-3xl sm:text-4xl font-semibold mt-6" initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ delay: .75, duration: .55, ease: [0.22, 1, 0.36, 1] }}>{text}</motion.h2>
-        <motion.p className="text-[#B9C0E8] mt-2 font-medium tracking-wide" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.05 }}>{sub}</motion.p>
-        <motion.div className="mx-auto mt-6 h-1 w-40 rounded-full overflow-hidden bg-white/10" aria-hidden>
-          <motion.div className="h-full bg-gradient-to-r from-violet-400 to-cyan-300" initial={{ width: '0%' }} animate={{ width: '100%' }} transition={{ delay: .5, duration: 1.2, ease: 'easeInOut' }} />
-        </motion.div>
+
+        <motion.p className="mt-4 font-medium tracking-wide text-[#B9C0E8]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.15 }}>{sub}</motion.p>
       </div>
     </motion.div>
   );
