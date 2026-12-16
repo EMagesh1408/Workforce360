@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 /** Shown while the first request is in flight. Free hosting can take up to a minute to wake, so say so. */
 export function Splash() {
   const [slow, setSlow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 2500); return () => clearTimeout(t); }, []);
   return (
     <div className="min-h-screen sidebar-bg text-white grid place-items-center p-6 relative overflow-hidden" aria-busy="true" role="status">
       <div className="text-center relative">

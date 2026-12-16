@@ -72,7 +72,7 @@ Keep these two values handy for Step 2.
 **New → Web Service** → connect the repo → configure **exactly**:
 - Root Directory: `backend`
 - Build Command: `npm install --include=dev && npm run build`
-- Start Command: `npm run build && npm start`
+- Start Command: `npm start`
   (the start command rebuilds on purpose, so `dist/index.js` always exists)
 - Environment variables: add the table from Step 2A.3 above.
 
@@ -196,14 +196,22 @@ Push to GitHub → Vercel redeploys automatically. To redeploy manually:
 
 ---
 
-## Step 5 — Keep the free backend awake (optional but recommended)
+## Step 5 — Keep the free backend awake (recommended)
 
 Render's free web service sleeps after ~15 minutes without traffic; the first request after
-sleep takes 30–60 seconds (the login page tells users this automatically).
+sleep takes 30–60 seconds (the login page tells users this automatically). This is why this
+site feels slower than Vercel-only sites — Vercel doesn't sleep, Render free does.
 
-Free fix: [uptimerobot.com](https://uptimerobot.com) → **Add New Monitor** →
-HTTP(s), keyword/heartbeat check on `https://<your-service>.onrender.com/api/health`
-every 5 minutes. (Or upgrade Render to the Starter plan for always-on.)
+**Already set up for you:** `.github/workflows/keep-warm.yml` pings
+`https://workforce360-qv0j.onrender.com/api/health` every 5 minutes via GitHub Actions
+(free, no signup). It starts working as soon as this repo is pushed — check the repo's
+**Actions** tab to confirm the “Keep backend awake” workflow is enabled and passing.
+While any browser tab is open, the app's own 20-second notification poll also keeps
+Render awake.
+
+Alternatives: [uptimerobot.com](https://uptimerobot.com) → **Add New Monitor** → HTTP(s)
+check on `https://<your-service>.onrender.com/api/health` every 5 minutes; or upgrade
+Render to the Starter plan for always-on with zero cold starts.
 
 ---
 
@@ -230,7 +238,7 @@ it is written to be safe to re-run for table creation).
 |---|---|---|
 | Login says “Database is not configured…” | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` missing or wrong in Render | Dashboard → your service → Environment → re-check both values → redeploy |
 | Login returns 500 | Schema not run, or anon key used instead of service-role key | Re-run `schema.sql` in SQL Editor; copy the **service_role** key |
-| `Cannot find module '…/backend/dist/index.js'` at startup | Build command / Root Directory wrong on the Render service, so `tsc` never ran | Settings → Root Directory `backend`, Build `npm install --include=dev && npm run build`, Start `npm run build && npm start` → **Clear build cache & deploy** |
+| `Cannot find module '…/backend/dist/index.js'` at startup | Build command / Root Directory wrong on the Render service, so `tsc` never ran | Settings → Root Directory `backend`, Build `npm install --include=dev && npm run build`, Start `npm start` → **Clear build cache & deploy** |
 | Frontend loads, but API calls return HTML / 404 | `frontend/vercel.json` still has `YOUR-API-NAME` placeholder | Fix hostname to your Render host, push, redeploy Vercel |
 | First visit very slow (~1 min), then fine | Free Render sleep/cold start | Step 5 (UptimeRobot) or paid plan |
 | Seed says an admin already exists | Correct behaviour — seed runs once | Sign in with that admin; create everyone else in the app |

@@ -6,9 +6,9 @@ services:
     rootDir: backend
     plan: free            # use "starter" for an always-on server (no slow cold starts)
     buildCommand: npm install --include=dev && npm run build
-    # Start rebuilds (tsc only, a few seconds) so dist/index.js always exists; the
-    # expensive npm install stays in the build step, keeping cold starts fast.
-    startCommand: npm run build && npm start
+    # Plain start: the build step above already produced dist/, so waking from
+    # sleep is instant. (Re-installing/rebuilding here made cold starts ~1 min.)
+    startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
