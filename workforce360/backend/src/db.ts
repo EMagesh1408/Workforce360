@@ -21,6 +21,16 @@ export function db(): SupabaseClient {
   return client;
 }
 
+/** Count-only query (HEAD): returns the match count without transferring rows. */
+async function mustCount(p: PromiseLike<{ count: number | null; error: { code?: string; message: string } | null }>): Promise<number> {
+  const { count, error } = await p;
+  if (error) {
+    console.error('Supabase count failed:', error.code, error.message);
+    throw new HttpError(500, 'Database error. Please try again.');
+  }
+  return count ?? 0;
+}
+
 /** Unwrap a PostgREST result, turning failures into clean HTTP errors. */
 async function must<T>(p: PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>): Promise<T> {
   const { data, error } = await p;
@@ -244,8 +254,7 @@ export async function attList(opts: { userIds?: string[] | null; userId?: string
 }
 export async function attCountMissedCheckouts(userIds: string[], from: string, beforeDate: string): Promise<number> {
   if (!userIds.length) return 0;
-  const rows = await must<{ id: string }[]>(db().from('attendance').select('id').in('user_id', userIds).is('check_out', null).not('check_in', 'is', null).gte('date', from).lt('date', beforeDate));
-  return rows.length;
+  return mustCount(db().from('attendance').select('id', { count: 'exact', head: true }).in('user_id', userIds).is('check_out', null).not('check_in', 'is', null).gte('date', from).lt('date', beforeDate));
 }
 
 /* ------------------------------------------------------------------ leaves */
@@ -293,8 +302,7 @@ export async function leaveList(opts: { userIds?: string[] | null; userId?: stri
   return must<LeaveRow[]>(q);
 }
 export async function leaveCount(userId: string, status: string): Promise<number> {
-  const rows = await must<{ id: string }[]>(db().from('leaves').select('id').eq('user_id', userId).eq('status', status));
-  return rows.length;
+  return mustCount(db().from('leaves').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('status', status));
 }
 
 /* ------------------------------------------------------------------ work entries */
@@ -333,11 +341,11 @@ export async function notificationsForUser(userId: string): Promise<Notification
   return must<NotificationRow[]>(db().from('notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(100));
 }
 export async function notificationCounts(userId: string): Promise<{ unread: number; unseen: number }> {
-  const [unreadRows, unseenRows] = await Promise.all([
-    must<{ id: string }[]>(db().from('notifications').select('id').eq('user_id', userId).eq('read', false)),
-    must<{ id: string }[]>(db().from('notifications').select('id').eq('user_id', userId).eq('seen', false).eq('read', false)),
+  const [unread, unseen] = await Promise.all([
+    mustCount(db().from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('read', false)),
+    mustCount(db().from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('seen', false).eq('read', false)),
   ]);
-  return { unread: unreadRows.length, unseen: unseenRows.length };
+  return { unread, unseen };
 }
 export async function notificationsUpdate(userId: string, filter: { seenFalse?: boolean; readFalseOrSeenFalse?: boolean }, patch: Record<string, unknown>): Promise<void> {
   let q = db().from('notifications').update(patch).eq('user_id', userId);

@@ -23,17 +23,17 @@ export async function buildRegister(actor: AppUser, f: RegisterFilters) {
   if (f.user) users = users.filter((u) => u.id === f.user);
   const ids = users.map((u) => u.id);
 
-  const shiftRows = await allShifts();
-  const shifts = new Map<string, ShiftRules>(shiftRows.map((s) => [s.id, {
-    name: s.name, startTime: s.start_time, endTime: s.end_time,
-    breakMinutes: s.break_minutes, graceMinutes: s.grace_minutes, workingDays: s.working_days ?? [1, 2, 3, 4, 5],
-  }]));
-  const [records, leaves, work, teamRows] = await Promise.all([
+  const [records, leaves, work, teamRows, shiftRows] = await Promise.all([
     attList({ userIds: ids, from: f.from, to: f.to }),
     leaveList({ userIds: ids, statuses: ['approved', 'pending', 'rejected'], fromLte: f.to, toGte: f.from }),
     workList({ userIds: ids, from: f.from, to: f.to }),
     allTeams(),
+    allShifts(),
   ]);
+  const shifts = new Map<string, ShiftRules>(shiftRows.map((s) => [s.id, {
+    name: s.name, startTime: s.start_time, endTime: s.end_time,
+    breakMinutes: s.break_minutes, graceMinutes: s.grace_minutes, workingDays: s.working_days ?? [1, 2, 3, 4, 5],
+  }]));
   const teamByIdMap = new Map(teamRows.map((t) => [t.id, t]));
   const recBy = new Map(records.map((r) => [`${r.user_id}|${r.date}`, r]));
   const workBy = new Map(work.map((w) => [`${w.user_id}|${w.date}`, w]));

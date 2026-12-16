@@ -19,8 +19,11 @@ dashboardRouter.get('/', async (req, res) => {
   const monthStart = `${date.slice(0, 7)}-01`;
 
   // ---- the person's own numbers (everyone gets these) ----
-  const mine = await attList({ userId: req.user.id, from: addDays(date, -45), to: date, statusesNe: 'absent' });
-  const myLeaves = await leaveList({ userId: req.user.id, statuses: ['approved'], from: `${date.slice(0, 4)}-01-01` });
+  const [mine, myLeaves, pendingLeaves] = await Promise.all([
+    attList({ userId: req.user.id, from: addDays(date, -45), to: date, statusesNe: 'absent' }),
+    leaveList({ userId: req.user.id, statuses: ['approved'], from: `${date.slice(0, 4)}-01-01` }),
+    leaveCount(req.user.id, 'pending'),
+  ]);
   const leaveTaken: Record<string, number> = {};
   myLeaves.forEach((l) => (leaveTaken[l.type] = (leaveTaken[l.type] ?? 0) + Number(l.days)));
   const personal = {
@@ -29,7 +32,7 @@ dashboardRouter.get('/', async (req, res) => {
     monthDays: mine.filter((r) => r.date >= monthStart).length,
     monthLate: mine.filter((r) => r.date >= monthStart && r.late_minutes > 0).length,
     monthOvertime: sumBy(mine.filter((r) => r.date >= monthStart), (r) => r.overtime_minutes),
-    pendingLeaves: await leaveCount(req.user.id, 'pending'),
+    pendingLeaves,
     last7: datesBetween(addDays(date, -6), date).map((d) => ({ date: d, minutes: mine.find((r) => r.date === d)?.worked_minutes ?? 0 })),
     leaveTaken,
   };
@@ -38,20 +41,26 @@ dashboardRouter.get('/', async (req, res) => {
   // ---- company (admin) or team (team head) overview ----
   const admin = req.user.role === 'admin';
   const ownTeam = admin ? null : await headedTeam(req.user);
-  const teams = await allTeams(admin ? undefined : { ids: ownTeam ? [ownTeam.id] : [] });
-  const allActive = await listUsers({ activeOnly: true, roleNe: 'admin' });
+  const [teams, allActive, shiftRows] = await Promise.all([
+    allTeams(admin ? undefined : { ids: ownTeam ? [ownTeam.id] : [] }),
+    listUsers({ activeOnly: true, roleNe: 'admin' }),
+    allShifts(),
+  ]);
   const people: AppUser[] = admin ? allActive : allActive.filter((p) => p.team === (ownTeam?.id ?? null));
   const ids = people.map((p) => p._id);
   const teamName = new Map(teams.map((t) => [t.id, t.name]));
-  const shifts = new Map((await allShifts()).map((s) => [s.id, {
+  const shifts = new Map(shiftRows.map((s) => [s.id, {
     name: s.name, startTime: s.start_time, endTime: s.end_time,
     breakMinutes: s.break_minutes, graceMinutes: s.grace_minutes, workingDays: s.working_days ?? [1, 2, 3, 4, 5],
   } satisfies ShiftRules]));
   const shiftOf = (u: { shift?: string | null }) => (u.shift ? shifts.get(u.shift) : undefined) ?? DEFAULT_SHIFT;
 
   const since = addDays(date, -29);
-  const records = await attList({ userIds: ids, from: since, to: date });
-  const leaves = await leaveList({ userIds: ids, statuses: ['approved', 'pending'], toGte: since, fromLte: addDays(date, 7) });
+  const [records, leaves, workRows] = await Promise.all([
+    attList({ userIds: ids, from: since, to: date }),
+    leaveList({ userIds: ids, statuses: ['approved', 'pending'], toGte: since, fromLte: addDays(date, 7) }),
+    workList({ userIds: ids, date, assignedOnly: true }),
+  ]);
   const approved = leaves.filter((l) => l.status === 'approved');
   const onLeaveOn = (uid: string, d: string) => approved.some((l) => l.user_id === uid && l.from_date <= d && l.to_date >= d && !l.half_day);
   const worked = (r: { status: string }) => r.status !== 'absent';
@@ -62,7 +71,7 @@ dashboardRouter.get('/', async (req, res) => {
     return onLeaveOn(u.id, date) ? 'leave' : 'not_in';
   };
 
-  const workToday = (await workList({ userIds: ids, date, assignedOnly: true })).reduce(
+  const workToday = workRows.reduce(
     (t, w) => ({ assigned: t.assigned + 1, completed: t.completed + (w.status === 'completed' ? 1 : 0), blocked: t.blocked + (w.status === 'blocked' ? 1 : 0) }),
     { assigned: 0, completed: 0, blocked: 0 },
   );
@@ -150,10 +159,9 @@ dashboardRouter.get('/', async (req, res) => {
     const stale = awaitingHeads.filter((l) => l.created_at && Date.now() - new Date(l.created_at).getTime() > 2 * 86400000);
     if (stale.length) alerts.push({ level: 'warn', title: `${stale.length} leave request${stale.length > 1 ? 's' : ''} waiting over 2 days`, detail: 'Remind the team heads to decide them.', link: '/leaves' });
     if (mineToDecide.length) alerts.push({ level: 'info', title: `${mineToDecide.length} team head leave request${mineToDecide.length > 1 ? 's' : ''} for you`, detail: 'Only admins can decide these.', link: '/leaves' });
-    const open = await attCountMissedCheckouts(ids, addDays(date, -14), date);
+    const [open, notices] = await Promise.all([attCountMissedCheckouts(ids, addDays(date, -14), date), allNotices()]);
     if (open) alerts.push({ level: 'warn', title: `${open} missed check-out${open > 1 ? 's' : ''}`, detail: 'These days have no check-out time.', link: '/attendance' });
     if (now().hour >= 11) teamCards.filter((t) => t.members > 1 && t.todayRate !== null && t.todayRate < 60).forEach((t) => alerts.push({ level: 'warn', title: `${t.name}: only ${t.todayRate}% in today`, detail: `${t.present} of ${t.members} are at work.`, link: `/attendance?team=${t.id}` }));
-    const notices = await allNotices();
     const waiting = notices.filter((n) => (!n.expires_at || n.expires_at >= date) && n.acknowledged_by.length < n.recipients.length);
     if (waiting.length) alerts.push({ level: 'info', title: `${waiting.length} notice${waiting.length > 1 ? 's' : ''} not yet acknowledged`, detail: 'Some team heads have not confirmed they read them.', link: '/' });
   }
