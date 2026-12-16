@@ -131,20 +131,68 @@ people/teams. Easiest way (free Render has no shell): run it from your own PC.
 
 ## Step 4 — Frontend on Vercel
 
-1. **First edit one line:** in `frontend/vercel.json`, replace the placeholder hostname with
-   your real Render URL from Step 2.5:
+**Prerequisite:** backend deployed and `https://<your-render-host>/api/health` returns
+`{"ok":true}` (Step 2). If the backend is down, do that first.
+
+### 4.1 Point the frontend at your backend (one line)
+
+1. On your Render service page, copy the exact hostname from the service URL at the top —
+   for example `workforce360-api.onrender.com` (it may have a suffix if the name was taken;
+   use the exact host Render shows you).
+2. Edit `frontend/vercel.json` line 7 — replace **only the hostname** in the destination:
    ```json
    { "source": "/api/:path*", "destination": "https://workforce360-api.onrender.com/api/:path*" }
    ```
-   Commit and push this change to GitHub.
-2. On [vercel.com](https://vercel.com) → **Add New → Project** → import the same GitHub repo.
-3. Set **Root Directory = `frontend`**. Framework and build settings are already in
-   `frontend/vercel.json` (Vite, `npm run build`, output `dist`) — no env vars needed on Vercel.
-4. Click **Deploy**.
-5. Open your Vercel URL and sign in with the admin from Step 3. ✔️ You're live.
+3. Commit and push this change to GitHub. (Vercel builds from GitHub, so this must be pushed
+   *before* deploying.)
 
-How it works: `vercel.json` rewrites `/api/*` to your Render service, so the browser only
-ever talks to your Vercel domain and the login cookie stays first-party (no CORS problems).
+### 4.2 Import the project into Vercel
+
+1. On [vercel.com](https://vercel.com) sign in with GitHub → **Add New → Project**.
+2. Select your `workforce360` repository → **Import** (grant Vercel access if asked).
+
+### 4.3 Configure (this screen matters — especially Root Directory)
+
+| Setting | Value |
+|---|---|
+| **Root Directory** | `frontend` ← click **Edit** and select the `frontend` folder. This is the #1 mistake: without it Vercel builds the repo root, finds no `package.json`, and fails |
+| Framework Preset | Vite (auto-detected from `vercel.json`) |
+| Build Command | `npm run build` (from `vercel.json`) |
+| Output Directory | `dist` (from `vercel.json`) |
+| Install Command | default (`npm install`) |
+| **Environment Variables** | **leave empty** — none are needed on Vercel. Never add Supabase keys here |
+
+Click **Deploy** and wait for “Deployment READY / Successfully deployed”.
+
+### 4.4 Verify it works
+
+1. Open your Production URL (`https://<project>.vercel.app`) — the login page should load.
+2. Sign in with the admin from Step 3 → dashboard should load with your data.
+3. Optional check: browser **DevTools → Network → `/api/auth/me`** should return `200` JSON
+   (it is being proxied to Render — see below).
+4. Refresh on a deep link (e.g. reload while on `/people`) — the page should still load
+   (the SPA rewrite in `vercel.json` handles this).
+
+### How the connection works
+
+The browser only ever talks to your **Vercel domain**. `vercel.json` rewrites every
+`/api/*` request to your Render service, so the login cookie stays first-party and there
+are no CORS problems — this is why no API URL or env vars are configured in the frontend.
+
+### Updating the frontend later
+
+Push to GitHub → Vercel redeploys automatically. To redeploy manually:
+**Deployments tab → latest deployment → ⋯ → Redeploy**.
+
+### Frontend troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Build fails: “No framework detected” / `package.json` not found | Root Directory is the repo root instead of `frontend` | Project → Settings → General → Root Directory = `frontend` → Redeploy |
+| Page loads but login/API returns HTML or 404 | `vercel.json` hostname still `YOUR-API-NAME…` or misspelled | Compare with the exact Render hostname, fix, push, redeploy |
+| `502` on login | Render backend sleeping or mid-deploy | Wait ~1 minute, check `https://<render-host>/api/health`, retry (see Step 5 to keep it awake) |
+| Refresh on `/people` gives 404 | SPA rewrite missing | Ensure `vercel.json` second rewrite rule is present (it is, by default) |
+| Signed out immediately | Opening the raw Render URL instead of the Vercel HTTPS domain | Always use the Vercel domain for the app |
 
 ---
 
