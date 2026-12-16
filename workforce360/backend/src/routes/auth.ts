@@ -19,6 +19,7 @@ const loginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
+  validate: { forwardedHeader: false },
   message: { message: 'Too many attempts. Try again in 15 minutes' },
 });
 

@@ -22,7 +22,11 @@ import { config } from './config.js';
 
 export const app = express();
 // Behind Vercel and Render the real visitor address arrives in X-Forwarded-For.
-if (config.trustProxy) app.set('trust proxy', config.trustProxy);
+// Render always sits behind a proxy (RENDER env var is injected there), so trust it
+// even if TRUST_PROXY was not set on the service — otherwise express-rate-limit
+// misidentifies every visitor as the proxy and spams ValidationError logs.
+const trustProxy = config.trustProxy || (process.env.RENDER ? 1 : 0);
+if (trustProxy) app.set('trust proxy', trustProxy);
 
 // Security headers: CSP, X-Content-Type-Options, frame protection, no-referrer.
 // upgrade-insecure-requests would break a plain-http deployment on a local network.
@@ -39,6 +43,10 @@ app.use('/api', rateLimit({
   limit: 600,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
+  // Render also sends the standard Forwarded header, which the default key
+  // generator ignores — silence that one validation (X-Forwarded-For is handled
+  // via trust proxy above).
+  validate: { forwardedHeader: false },
   message: { message: 'Too many requests. Please wait a moment and try again.' },
 }));
 app.use('/api', (_req, res, next) => {
