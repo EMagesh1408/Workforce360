@@ -6,29 +6,6 @@ import { Dial } from '../components/Dial';
 import { ErrorNote } from '../components/ui';
 import { Icon } from '../components/icons';
 
-const STARS = Array.from({ length: 42 }, (_, i) => ({
-  left: (i * 53 + 7) % 100, top: (i * 37 + 11) % 100, size: 1 + ((i * 7) % 3) * 0.7, delay: (i % 7) * 0.45,
-}));
-
-/** Aurora backdrop used only by the shared sign-in/sign-out cinematic. */
-function AuroraBg() {
-  return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden>
-      <div className="orb-a absolute -top-32 -left-24 size-[34rem] rounded-full bg-violet-600/35 blur-3xl" />
-      <div className="orb-b absolute top-1/3 -right-32 size-[30rem] rounded-full bg-cyan-500/25 blur-3xl" />
-      <div className="orb-a absolute -bottom-40 left-1/3 size-[26rem] rounded-full bg-fuchsia-600/20 blur-3xl" style={{ animationDelay: '-6s' }} />
-      <div className="absolute inset-0 opacity-[.55]" style={{
-        backgroundImage: 'linear-gradient(rgb(255 255 255/.045) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255/.045) 1px, transparent 1px)',
-        backgroundSize: '56px 56px',
-        WebkitMaskImage: 'radial-gradient(75% 60% at 50% 32%, black, transparent)', maskImage: 'radial-gradient(75% 60% at 50% 32%, black, transparent)',
-      }} />
-      {STARS.map((s, i) => (
-        <span key={i} className="star absolute rounded-full bg-white" style={{ left: `${s.left}%`, top: `${s.top}%`, width: s.size, height: s.size, animationDelay: `${s.delay}s` }} />
-      ))}
-    </div>
-  );
-}
-
 export default function Login() {
   const { setUser } = useAuth();
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
@@ -55,16 +32,18 @@ export default function Login() {
     <div className="flex min-h-[100svh] flex-col bg-[#FCFCFD] text-ink">
       <header className="flex items-center justify-between gap-3 px-5 py-5 sm:px-8">
         <span className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-[11px] bg-gradient-to-br from-violet-600 to-indigo-600 font-display text-base font-bold text-white shadow-md shadow-violet-600/25">W</span>
+          <span className="group relative grid size-9 overflow-hidden place-items-center rounded-[11px] bg-gradient-to-br from-violet-600 to-indigo-600 font-display text-base font-bold text-white shadow-md shadow-violet-600/25">W<span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]" aria-hidden /></span>
           <span className="font-display text-lg font-semibold tracking-tight">Workforce<span className="text-brass-dark">360</span></span>
         </span>
       </header>
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-6 pt-2">
-        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .45, ease: [0.22, 1, 0.36, 1] }} className="w-full max-w-[400px]">
+        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .45, ease: [0.22, 1, 0.36, 1] }} className="relative w-full max-w-[400px]">
+          <div className="orb-a pointer-events-none absolute left-1/2 top-[42%] size-[420px] rounded-full opacity-70 blur-3xl" style={{ marginLeft: -210, marginTop: -210, background: 'radial-gradient(circle, rgba(139,92,246,.35), rgba(34,211,238,.18) 55%, transparent 70%)' }} aria-hidden />
           <div className="card-glow relative overflow-hidden rounded-[21px] p-[1.5px]">
             <span className="beam-spin absolute left-1/2 top-1/2 size-[640px]" style={{ marginLeft: -320, marginTop: -320, background: 'conic-gradient(from 0deg, transparent 0deg, #8b5cf6 55deg, #6366f1 115deg, transparent 175deg, transparent 360deg)' }} aria-hidden />
             <form onSubmit={submit} className="relative rounded-[20px] bg-white p-7 sm:p-8">
+            <span className="absolute inset-x-8 top-0 h-[3px] rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400" aria-hidden />
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h1 className="font-display text-[1.65rem] font-semibold leading-tight text-ink">Welcome back</h1>
@@ -114,6 +93,7 @@ export default function Login() {
                 {!busy && <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-[450%]" aria-hidden />}
               </button>
               {busy && slow && <p role="status" className="text-xs text-slate">The server is waking up after a quiet spell. This can take up to a minute.</p>}
+              {!busy && <p className="text-center text-[11px] text-slate-400">Press <kbd className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-500 shadow-[0_1px_0_rgba(23,18,51,.08)]">Enter</kbd> to sign in</p>}
             </div>
 
             <p className="mt-5 text-xs leading-relaxed text-slate">
@@ -146,49 +126,52 @@ export default function Login() {
   );
 }
 
-/** Welcome sequence shared by sign in and sign out: dial settles, check pops, words rise in. */
+/** Welcome sequence shared by sign in and sign out: a light, calm reveal — dial settles, check pops, words rise. */
 export function Cinematic({ text, sub }: { text: string; sub: string }) {
   const reduce = useReducedMotion();
   const words = text.split(' ');
   return (
-    <motion.div className="fixed inset-0 z-[70] grid place-items-center text-center text-white overflow-hidden"
-      style={{ background: 'radial-gradient(900px 560px at 50% 18%, #4c1d9540, transparent 60%), radial-gradient(700px 500px at 82% 92%, #0e749033, transparent 55%), linear-gradient(180deg, #0d0b28, #07061a)' }}
-      initial={{ clipPath: 'circle(0% at 50% 50%)' }} animate={{ clipPath: 'circle(150% at 50% 50%)' }} exit={{ opacity: 0, clipPath: 'circle(0% at 50% 50%)' }}
-      transition={{ duration: .7, ease: [0.76, 0, 0.24, 1] }} role="status" aria-live="polite">
-      <AuroraBg />
+    <motion.div className="fixed inset-0 z-[70] grid place-items-center overflow-hidden text-center text-ink"
+      style={{ background: 'radial-gradient(900px 560px at 50% 18%, rgba(124,58,237,.14), transparent 60%), radial-gradient(700px 500px at 82% 92%, rgba(34,211,238,.16), transparent 55%), linear-gradient(180deg,#ffffff 0%,#f4f5fb 100%)' }}
+      initial={{ clipPath: 'circle(0% at 50% 50%)' }} animate={{ clipPath: 'circle(150% at 50% 50%)' }} exit={{ opacity: 0, scale: .99 }}
+      transition={{ duration: .65, ease: [0.76, 0, 0.24, 1] }} role="status" aria-live="polite">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+        <div className="orb-a absolute -top-32 -left-24 size-[26rem] rounded-full bg-violet-300/35 blur-3xl" />
+        <div className="orb-b absolute -bottom-36 -right-20 size-[24rem] rounded-full bg-cyan-200/40 blur-3xl" style={{ animationDelay: '-6s' }} />
+      </div>
       <div className="relative w-full max-w-[560px] px-6">
-        <motion.p initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .15, duration: .5 }}
-          className="text-[11px] font-bold uppercase tracking-[0.34em] text-violet-300">
+        <motion.p initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .12, duration: .5 }}
+          className="text-[11px] font-bold uppercase tracking-[0.34em] text-brass-dark">
           Workforce360
         </motion.p>
 
-        <motion.div initial={{ opacity: 0, scale: .9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: .3, duration: .65, ease: [0.22, 1, 0.36, 1] }}
+        <motion.div initial={{ opacity: 0, scale: .92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: .28, duration: .65, ease: [0.22, 1, 0.36, 1] }}
           className="relative mx-auto mt-6 w-fit">
-          {!reduce && <span className="absolute -inset-4 rounded-full border border-dashed border-violet-300/35" style={{ animation: 'rotate360 24s linear infinite' }} aria-hidden />}
-          <Dial size={190} />
-          <motion.div initial={{ opacity: 0, scale: 0, rotate: -30 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: .75, type: 'spring', stiffness: 260, damping: 16 }}
-            className="absolute -bottom-5 left-1/2 z-10 grid size-14 place-items-center rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-cyan-400 shadow-[0_0_36px_6px_rgb(217_70_239/.45)] ring-2 ring-white/40" style={{ marginLeft: -28 }} aria-hidden>
+          {!reduce && <span className="absolute -inset-4 rounded-full border border-dashed border-violet-400/40" style={{ animation: 'rotate360 24s linear infinite' }} aria-hidden />}
+          <Dial size={200} light />
+          <motion.div initial={{ opacity: 0, scale: 0, rotate: -30 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: .7, type: 'spring', stiffness: 260, damping: 16 }}
+            className="absolute -bottom-5 left-1/2 z-10 grid size-14 place-items-center rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-cyan-400 shadow-[0_16px_36px_-8px_rgb(217_70_239/.55)] ring-4 ring-white" style={{ marginLeft: -28 }} aria-hidden>
             <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-              <motion.path d="M4 12.5l5 5L19.5 6.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 1, duration: .4, ease: 'easeOut' }} />
+              <motion.path d="M4 12.5l5 5L19.5 6.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: .95, duration: .4, ease: 'easeOut' }} />
             </svg>
           </motion.div>
         </motion.div>
 
-        <motion.h2 className="mt-12 font-display text-4xl font-semibold leading-tight sm:text-5xl" initial="hidden" animate="show"
-          variants={{ hidden: {}, show: { transition: { staggerChildren: .09, delayChildren: .55 } } }}>
+        <motion.h2 className="mt-12 font-display text-4xl font-semibold leading-tight text-ink sm:text-5xl" initial="hidden" animate="show"
+          variants={{ hidden: {}, show: { transition: { staggerChildren: .09, delayChildren: .5 } } }}>
           {words.map((w, i) => (
             <motion.span key={i} variants={{ hidden: { opacity: 0, y: 26 }, show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 120, damping: 20 } } }}
-              className={`mr-[0.24em] inline-block last:mr-0 ${i === words.length - 1 ? 'text-aurora' : ''}`}>
+              className={`mr-[0.24em] inline-block last:mr-0 ${i === words.length - 1 ? 'text-aurora-light' : ''}`}>
               {w}
             </motion.span>
           ))}
         </motion.h2>
 
-        <motion.div className="mx-auto mt-6 h-[3px] w-44 overflow-hidden rounded-full bg-white/10" aria-hidden>
-          <motion.div className="h-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-cyan-300" initial={{ width: '0%' }} animate={{ width: '100%' }} transition={{ delay: .5, duration: 1.3, ease: 'easeInOut' }} />
+        <motion.div className="mx-auto mt-6 h-[3px] w-44 overflow-hidden rounded-full bg-slate-200/80" aria-hidden>
+          <motion.div className="h-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400" initial={{ width: '0%' }} animate={{ width: '100%' }} transition={{ delay: .45, duration: 1.3, ease: 'easeInOut' }} />
         </motion.div>
 
-        <motion.p className="mt-4 font-medium tracking-wide text-[#B9C0E8]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.15 }}>{sub}</motion.p>
+        <motion.p className="mt-4 font-medium tracking-wide text-slate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.1 }}>{sub}</motion.p>
       </div>
     </motion.div>
   );
