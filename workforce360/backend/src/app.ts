@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import { rateLimit } from 'express-rate-limit';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,7 @@ app.use(helmet({
   referrerPolicy: { policy: 'no-referrer' },
   crossOriginResourcePolicy: { policy: 'same-site' },
 }));
+app.use(compression());
 app.use(express.json({ limit: '50kb' }));
 app.use(cookieParser());
 // Global brute-force / scraping brake. Login has its own stricter limiter (10/15 min).

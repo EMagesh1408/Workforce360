@@ -23,6 +23,7 @@ export default function Login() {
       const { user } = await api<{ user: Me }>('/auth/login', { method: 'POST', body: { email, password } });
       if (remember) localStorage.setItem('wf_email', email.trim()); else localStorage.removeItem('wf_email');
       setEntering(user);
+      void api('/dashboard').catch(() => {}); // prefetch while the welcome animation plays
       setTimeout(() => setUser(user), 2200); // let the entry cinematic finish
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Could not reach the server. Please try again in a moment.'); setBusy(false); }
     finally { clearTimeout(wake); setSlow(false); }

@@ -29,6 +29,12 @@ export default function Layout() {
   const [unseen, setUnseen] = useState(0);
   const [snoozeUntil, setSnoozeUntil] = useState(0);
   const [, tick] = useState(0);
+  const [installEvt, setInstallEvt] = useState<any>(null);
+  useEffect(() => {
+    const handler = (e: any) => { e.preventDefault(); setInstallEvt(e); };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
 
   const load = useCallback(() => api<{ notifications: Note[]; unread: number; unseen: number }>('/notifications').then((r) => { setNotes(r.notifications); setUnread(r.unread); setUnseen(r.unseen); }).catch(() => {}), []);
   useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
@@ -40,6 +46,13 @@ export default function Layout() {
   async function togglePanel() {
     const next = !open; setOpen(next); setMore(false);
     if (next && unseen > 0) { setUnseen(0); await api('/notifications/seen', { method: 'POST' }).catch(() => {}); load(); }
+  }
+  async function installApp() {
+    const ev = installEvt as { prompt: () => void; userChoice: Promise<{ outcome: string }> } | null;
+    if (!ev) return;
+    ev.prompt();
+    await ev.userChoice.catch(() => undefined);
+    setInstallEvt(null); setMenu(false); setMore(false);
   }
   async function logout() {
     setLeaving(true);
@@ -136,6 +149,7 @@ export default function Layout() {
                 <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink transition hover:bg-slate-50" onClick={() => { setMenu(false); nav('/password'); }}>
                   <span className="text-brass-dark"><Icon name="key" size={17} /></span>Change password
                 </button>
+                {installEvt && <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink transition hover:bg-slate-50" onClick={installApp}><span className="text-brass-dark"><Icon name="download" size={17} /></span>Install app</button>}
                 <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-coral transition hover:bg-coral/10 disabled:opacity-50" onClick={logout} disabled={leaving}>
                   <Icon name="out" size={17} />{leaving ? 'Signing out…' : 'Sign out'}
                 </button>
@@ -179,6 +193,7 @@ export default function Layout() {
           <div className="flex items-center gap-3 px-2 pb-3 mb-2 border-b border-white/10"><Avatar name={user.name} color="#5F68C3" /><div className="min-w-0"><p className="font-semibold truncate">{user.name}</p><p className="text-xs text-[#9BA3CC] truncate">{roleLabel[user.role] ?? user.role}{user.headedTeam ? ` · ${user.headedTeam.name}` : ''}</p></div></div>
           {[...items.filter((i) => !i.main), { to: '/password', label: 'Change password', icon: 'key', main: false }].map((i) => (
             <NavLink key={i.to} to={i.to} role="menuitem" className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium transition ${isActive ? 'bg-white/10 text-white ring-1 ring-white/15' : 'text-[#C7CDF2] hover:bg-white/5 hover:text-white'}`}><span className="text-brass-light"><Icon name={i.icon} size={19} /></span>{i.label}</NavLink>))}
+          {installEvt && <button role="menuitem" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium text-[#C7CDF2] transition hover:bg-white/5 hover:text-white" onClick={installApp}><span className="text-brass-light"><Icon name="download" size={19} /></span>Install app</button>}
           <button role="menuitem" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium text-[#f0a08e] hover:bg-coral/15 transition" onClick={logout}><Icon name="out" size={19} />Sign out</button>
         </div></>)}
 
