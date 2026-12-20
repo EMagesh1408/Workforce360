@@ -76,6 +76,66 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
     linear-gradient(180deg, #171233 0%, #0b0a24 55%, #07061a 100%);
 }
 .glass { background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .10); backdrop-filter: blur(8px); }
+
+/* Liquid glass (dark) — translucent indigo lens for the phone tab bar / More sheet:
+   blurred + saturated backdrop, top-edge light falloff and specular inset
+   highlights, so it reads as curved glass rather than a flat translucent fill. */
+.liquid-glass {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .20), rgb(255 255 255 / .05) 34%, rgb(255 255 255 / 0) 58%),
+    linear-gradient(135deg, rgb(167 139 250 / .22), rgb(255 255 255 / .04) 42%, rgb(34 211 238 / .10)),
+    rgb(23 18 51 / .62);
+  -webkit-backdrop-filter: blur(22px) saturate(180%) brightness(1.08);
+  backdrop-filter: blur(22px) saturate(180%) brightness(1.08);
+  border: 1px solid rgb(255 255 255 / .24);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / .38),
+    inset 0 -1px 1px rgb(255 255 255 / .09),
+    inset 1px 0 1px rgb(255 255 255 / .12),
+    inset -1px 0 1px rgb(167 139 250 / .14),
+    0 22px 44px -14px rgb(11 10 36 / .55),
+    0 4px 14px rgb(11 10 36 / .25);
+}
+/* The sliding active tab: a brighter lens of the same glass, violet → cyan. */
+.liquid-pill {
+  background: linear-gradient(135deg, rgb(196 181 253 / .90), rgb(139 92 246 / .78) 48%, rgb(34 211 238 / .55));
+  -webkit-backdrop-filter: blur(10px) saturate(170%);
+  backdrop-filter: blur(10px) saturate(170%);
+  border: 1px solid rgb(255 255 255 / .38);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / .60),
+    inset 0 -2px 5px rgb(23 18 51 / .28),
+    0 8px 18px -6px rgb(124 58 237 / .75);
+}
+/* Liquid glass (light) — the phone top bar floats as a pill over the porcelain
+   canvas: frosted white tinted toward violet/cyan so ink text stays readable. */
+@media (max-width: 1023.98px) {
+  .top-liquid {
+    margin: .75rem .75rem 0;
+    border-radius: 999px;
+    border: 1px solid rgb(255 255 255 / .65);
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .72), rgb(255 255 255 / .38) 55%, rgb(167 139 250 / .12)),
+      linear-gradient(135deg, rgb(124 58 237 / .10), rgb(255 255 255 / 0) 45%, rgb(34 211 238 / .12)),
+      rgb(255 255 255 / .42);
+    -webkit-backdrop-filter: blur(20px) saturate(180%) brightness(1.04);
+    backdrop-filter: blur(20px) saturate(180%) brightness(1.04);
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255 / .85),
+      inset 0 -1px 1px rgb(255 255 255 / .35),
+      inset 1px 0 1px rgb(124 58 237 / .08),
+      0 16px 36px -16px rgb(23 18 51 / .28),
+      0 3px 10px rgb(23 18 51 / .08);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass { background: rgb(23 18 51 / .95); }
+  .top-liquid { background: rgb(255 255 255 / .94); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass { background: rgb(23 18 51 / .97); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .top-liquid { background: rgb(255 255 255 / .97); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 .text-gradient-brass { background: linear-gradient(92deg, #ddd6fe, #a78bfa 45%, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .text-aurora {
   background: linear-gradient(100deg, #ddd6fe, #c084fc, #f0abfc, #818cf8, #22d3ee, #fbbf24, #ddd6fe);
