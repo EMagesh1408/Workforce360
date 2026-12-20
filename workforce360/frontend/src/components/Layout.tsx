@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { api, roleLabel } from '../api';
 import { useAuth } from '../auth';
 import { Cinematic } from '../pages/Login';
@@ -69,8 +69,7 @@ export default function Layout() {
     ...(staff ? [{ to: '/reports', label: 'Reports', icon: 'chart', main: false }] : []),
   ];
   const side = ({ isActive }: { isActive: boolean }) => `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 ${isActive ? 'bg-gradient-to-r from-white/15 to-white/5 text-white ring-1 ring-white/15 shadow-lg shadow-black/10' : 'text-[#a7b2cc] hover:bg-white/5 hover:text-white hover:translate-x-0.5'}`;
-  const tab = `relative flex-1 min-w-0 flex items-center justify-center rounded-full transition-transform duration-150 active:scale-95`;
-  const tabInner = (isActive: boolean) => `relative z-10 flex flex-col items-center gap-1 px-1 py-2 text-[10.5px] leading-tight font-semibold transition-colors duration-200 ${isActive ? 'text-white' : 'text-[#AEB6D8]'}`;
+  const tab = ({ isActive }: { isActive: boolean }) => `relative flex-1 min-w-0 flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10.5px] leading-tight font-semibold transition-colors ${isActive ? 'text-brass-light' : 'text-[#8B93B8] hover:text-white'}`;
   const showReminder = unseen > 0 && !open && Date.now() >= snoozeUntil;
   const moreActive = items.filter((i) => !i.main).some((i) => pathname.startsWith(i.to)) || pathname === '/password';
   const mainItems = items.filter((i) => i.main); const extraItems = items.filter((i) => !i.main);
@@ -120,7 +119,7 @@ export default function Layout() {
       </aside>
 
       <div className="flex-1 min-w-0 pb-28 lg:pb-0 flex flex-col min-h-screen">
-        <header className="top-liquid sticky top-0 z-30 flex items-center gap-3 px-4 sm:px-8 h-16 bg-canvas/80 backdrop-blur-xl border-b border-line/70 shadow-[0_10px_36px_-18px_rgb(15,23,41,.25)]">
+        <header className="sticky top-0 z-30 flex items-center gap-3 px-4 sm:px-8 h-16 bg-canvas/80 backdrop-blur-xl border-b border-line/70 shadow-[0_10px_36px_-18px_rgb(15,23,41,.25)]">
           <span className="lg:hidden flex items-center gap-2.5 font-display text-lg font-semibold"><span className="size-8 rounded-xl grid place-items-center text-white text-sm font-bold shadow-md shadow-[#5F68C3]/40" style={{ background: 'linear-gradient(135deg,#5F68C3,#48509E)' }}>W</span>Workforce<span className="text-[#5F68C3] -ml-2.5">360</span></span>
           <h2 className="hidden lg:flex items-center gap-3 text-base font-semibold text-ink"><span className="h-5 w-1 rounded-full bg-gradient-to-b from-brass-light to-brass" aria-hidden />{TITLES[pathname] ?? (pathname.startsWith('/teams/') ? 'Team' : '')}</h2>
           <div className="ml-auto flex items-center gap-2 relative">
@@ -157,7 +156,7 @@ export default function Layout() {
               </div></>)}
             {open && (<>
               <button className="fixed inset-0 z-30 cursor-default" aria-label="Close notifications" tabIndex={-1} onClick={() => setOpen(false)} />
-              <div className="fixed sm:absolute z-40 inset-x-3 sm:inset-x-auto top-[5.25rem] sm:top-[3.75rem] lg:top-12 sm:right-0 sm:w-[24rem] max-h-[70vh] overflow-auto rounded-2xl bg-white border border-line shadow-2xl p-2 fade">
+              <div className="fixed sm:absolute z-40 inset-x-3 sm:inset-x-auto top-[4.5rem] sm:top-12 sm:right-0 sm:w-[24rem] max-h-[70vh] overflow-auto rounded-2xl bg-white border border-line shadow-2xl p-2 fade">
                 <div className="flex justify-between items-center px-2 py-1.5"><b className="text-sm">Notifications</b>
                   <button className="text-sm text-brass-dark font-semibold hover:underline underline-offset-2" onClick={async () => { await api('/notifications/read-all', { method: 'POST' }); load(); }}>Mark all read</button></div>
                 {notes.length === 0 && <p className="text-sm text-slate p-4 text-center">You are all caught up.</p>}
@@ -172,7 +171,7 @@ export default function Layout() {
         </header>
 
         {showReminder && (
-          <div role="status" aria-live="polite" className="sticky top-[4.75rem] lg:top-16 z-20 text-white fade border-b border-brass/40 shadow-lg shadow-navy/20" style={{ background: 'linear-gradient(90deg,#171233,#4F46E5 55%,#171233)' }}>
+          <div role="status" aria-live="polite" className="sticky top-16 z-20 text-white fade border-b border-brass/40 shadow-lg shadow-navy/20" style={{ background: 'linear-gradient(90deg,#171233,#4F46E5 55%,#171233)' }}>
             <div className="px-4 sm:px-8 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               <span className="flex items-center gap-2.5 min-w-0"><span className="size-2 rounded-full bg-brass-light animate-pulse shrink-0 shadow-[0_0_10px_2px_#A78BFA99]" /><span><b>{unseen} new {unseen === 1 ? 'notification' : 'notifications'}</b> waiting for you</span></span>
               <span className="ml-auto flex items-center gap-3">
@@ -190,7 +189,7 @@ export default function Layout() {
 
       {more && (<>
         <button className="lg:hidden fixed inset-0 z-30 bg-navy/50 backdrop-blur-[2px] fade cursor-default" aria-label="Close menu" tabIndex={-1} onClick={() => setMore(false)} />
-        <div className="lg:hidden fixed z-40 inset-x-3 bottom-[5.75rem] liquid-glass text-white rounded-[28px] p-3 rise" role="menu">
+        <div className="lg:hidden fixed z-40 inset-x-3 bottom-24 rounded-3xl sidebar-bg text-white border border-white/10 shadow-2xl p-3 rise" role="menu">
           <div className="flex items-center gap-3 px-2 pb-3 mb-2 border-b border-white/10"><Avatar name={user.name} color="#5F68C3" /><div className="min-w-0"><p className="font-semibold truncate">{user.name}</p><p className="text-xs text-[#9BA3CC] truncate">{roleLabel[user.role] ?? user.role}{user.headedTeam ? ` · ${user.headedTeam.name}` : ''}</p></div></div>
           {[...items.filter((i) => !i.main), { to: '/password', label: 'Change password', icon: 'key', main: false }].map((i) => (
             <NavLink key={i.to} to={i.to} role="menuitem" className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium transition ${isActive ? 'bg-white/10 text-white ring-1 ring-white/15' : 'text-[#C7CDF2] hover:bg-white/5 hover:text-white'}`}><span className="text-brass-light"><Icon name={i.icon} size={19} /></span>{i.label}</NavLink>))}
@@ -198,27 +197,9 @@ export default function Layout() {
           <button role="menuitem" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium text-[#f0a08e] hover:bg-coral/15 transition" onClick={logout}><Icon name="out" size={19} />Sign out</button>
         </div></>)}
 
-      <nav className="lg:hidden fixed bottom-3 inset-x-3 z-40" aria-label="Main">
-        <div className="liquid-glass flex items-stretch gap-1 rounded-[30px] px-1.5 pt-1.5 pb-[max(.5rem,env(safe-area-inset-bottom))]">
-          {items.filter((i) => i.main).map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === '/'} className={tab} aria-label={i.label}>
-              {({ isActive }) => { const active = isActive && !more; return (<>
-                {active && <motion.span layoutId="mobile-tab-pill" initial={false} transition={{ type: 'spring', stiffness: 480, damping: 38, mass: .7 }} className="liquid-pill absolute inset-0 rounded-full" aria-hidden />}
-                <span className={tabInner(active)}>
-                  <span className={`transition-transform duration-200 ${active ? 'scale-110 -translate-y-px' : ''}`}><Icon name={i.icon} size={21} /></span>
-                  <span className="max-w-full truncate px-0.5">{i.to === '/' ? 'Home' : i.label}</span>
-                </span>
-              </>); }}
-            </NavLink>
-          ))}
-          <button className={tab} aria-expanded={more} aria-label="More" onClick={() => { setMore(!more); setOpen(false); }}>
-            {(more || moreActive) && <motion.span layoutId="mobile-tab-pill" initial={false} transition={{ type: 'spring', stiffness: 480, damping: 38, mass: .7 }} className="liquid-pill absolute inset-0 rounded-full" aria-hidden />}
-            <span className={tabInner(more || moreActive)}>
-              <span className={`transition-transform duration-200 ${(more || moreActive) ? 'scale-110 -translate-y-px' : ''}`}><Icon name="menu" size={21} /></span>
-              <span className="px-0.5">More</span>
-            </span>
-          </button>
-        </div>
+      <nav className="lg:hidden fixed bottom-3 inset-x-3 z-40 flex rounded-3xl sidebar-bg border border-white/10 shadow-2xl shadow-navy/50 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-1" aria-label="Main">
+        {items.filter((i) => i.main).map((i) => <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => tab({ isActive: isActive && !more })}><Icon name={i.icon} size={21} /><span className="truncate max-w-full px-0.5">{i.to === '/' ? 'Home' : i.label}</span></NavLink>)}
+        <button className={tab({ isActive: more || moreActive })} aria-expanded={more} onClick={() => { setMore(!more); setOpen(false); }}><Icon name="menu" size={21} />More</button>
       </nav>
       <AnimatePresence>{leaving && <Cinematic mode="bye" text={`See you tomorrow, ${(user.name || '').split(' ')[0] || 'there'}`} sub="Signing you out securely" />}</AnimatePresence>
     </div>

@@ -29,43 +29,32 @@ export default function Login() {
   }
 
   return (
-    <div className="relative flex min-h-[100svh] flex-col overflow-hidden text-ink"
-      style={{ background: 'radial-gradient(900px 560px at 85% -10%, rgba(124,58,237,.16), transparent 60%), radial-gradient(800px 520px at -10% 10%, rgba(34,211,238,.14), transparent 55%), radial-gradient(700px 500px at 50% 115%, rgba(217,70,239,.10), transparent 60%), linear-gradient(180deg,#fdfdff 0%,#f4f5fb 100%)' }}>
-      {/* drifting aurora orbs behind the card */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-        <div className="orb-a absolute -top-32 -left-24 size-[26rem] rounded-full bg-violet-300/35 blur-3xl" />
-        <div className="orb-b absolute -bottom-36 -right-20 size-[24rem] rounded-full bg-cyan-200/40 blur-3xl" style={{ animationDelay: '-6s' }} />
-        <div className="orb-a absolute left-1/2 top-[38%] size-72 rounded-full bg-fuchsia-200/30 blur-3xl" style={{ animationDelay: '-9s' }} />
-      </div>
-
-      <motion.header initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .5, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 mx-4 mt-4 flex items-center justify-between gap-3 rounded-full border border-white/65 bg-white/45 px-4 py-2.5 shadow-[inset_0_1px_1px_rgba(255,255,255,.85),inset_0_-1px_1px_rgba(255,255,255,.35),0_16px_36px_-16px_rgba(23,18,51,.28)] backdrop-blur-xl sm:mx-8 sm:mt-5 sm:px-5">
+    <div className="flex min-h-[100svh] flex-col bg-[#FCFCFD] text-ink">
+      <header className="flex items-center justify-between gap-3 px-5 py-4 sm:px-8 sm:py-5">
         <span className="flex items-center gap-2.5">
-          <span className="group relative grid size-9 overflow-hidden place-items-center rounded-full bg-gradient-to-br from-violet-600 via-fuchsia-500 to-cyan-400 font-display text-base font-bold text-white shadow-md shadow-violet-600/30 ring-1 ring-white/50">W<span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]" aria-hidden /></span>
+          <span className="group relative grid size-9 overflow-hidden place-items-center rounded-[11px] bg-gradient-to-br from-violet-600 to-indigo-600 font-display text-base font-bold text-white shadow-md shadow-violet-600/25">W<span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]" aria-hidden /></span>
           <span className="font-display text-lg font-semibold tracking-tight">Workforce<span className="text-brass-dark">360</span></span>
         </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600 ring-1 ring-emerald-200 backdrop-blur">
-          <span className="relative flex size-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /><span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" /></span>Secure
-        </span>
-      </motion.header>
+      </header>
 
-      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-6 pt-8 sm:pt-10">
-        <motion.div initial={{ opacity: 0, y: 16, scale: .985 }} animate={entering ? { opacity: 0, y: -10, scale: .97, filter: 'blur(6px)' } : { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }} transition={{ duration: entering ? .5 : .5, ease: [0.22, 1, 0.36, 1] }} className="relative w-full max-w-[400px]">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-6 pt-2">
+        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .45, ease: [0.22, 1, 0.36, 1] }} className="relative w-full max-w-[400px]">
           <div className="orb-a pointer-events-none absolute left-1/2 top-[42%] size-[420px] rounded-full opacity-70 blur-3xl" style={{ marginLeft: -210, marginTop: -210, background: 'radial-gradient(circle, rgba(139,92,246,.35), rgba(34,211,238,.18) 55%, transparent 70%)' }} aria-hidden />
-          <div className="card-glow relative overflow-hidden rounded-[26px] p-[1.5px]">
-            <span className="beam-spin absolute left-1/2 top-1/2 size-[640px]" style={{ marginLeft: -320, marginTop: -320, background: 'conic-gradient(from 0deg, transparent 0deg, #8b5cf6 55deg, #d946ef 95deg, #6366f1 135deg, #22d3ee 175deg, transparent 215deg, transparent 360deg)' }} aria-hidden />
-            <form onSubmit={submit} className="relative overflow-hidden rounded-[25px] bg-white/80 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,.9)] backdrop-blur-xl sm:p-8">
+          <div className="card-glow relative overflow-hidden rounded-[21px] p-[1.5px]">
+            <span className="beam-spin absolute left-1/2 top-1/2 size-[640px]" style={{ marginLeft: -320, marginTop: -320, background: 'conic-gradient(from 0deg, transparent 0deg, #8b5cf6 55deg, #6366f1 115deg, transparent 175deg, transparent 360deg)' }} aria-hidden />
+            <form onSubmit={submit} className="relative rounded-[20px] bg-white p-6 sm:p-8">
             <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400" aria-hidden />
-            <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: .08, delayChildren: .15 } } }}>
-            <motion.div variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: { duration: .4, ease: [0.22, 1, 0.36, 1] } } }} className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h1 className="font-display text-[1.75rem] font-semibold leading-tight text-ink">Welcome <span className="text-aurora-light">back</span></h1>
+                <h1 className="font-display text-[1.65rem] font-semibold leading-tight text-ink">Welcome back</h1>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate">Sign in to your workspace.</p>
               </div>
-              <span className="mt-1 grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-500/15 via-fuchsia-500/10 to-cyan-400/15 font-display text-xl font-bold text-aurora-light ring-1 ring-violet-200/70" aria-hidden>W</span>
-            </motion.div>
+              <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600 ring-1 ring-emerald-200">
+                <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />Secure
+              </span>
+            </div>
 
-            <motion.div variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: { duration: .4, ease: [0.22, 1, 0.36, 1] } } }} className="mt-6 space-y-4">
+            <div className="mt-6 space-y-4">
               <label className="block text-[13px] font-semibold text-slate-700"><span className="mb-1.5 block">Work email</span>
                 <span className="relative block">
                   <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="mail" size={16} /></span>
@@ -97,7 +86,7 @@ export default function Login() {
 
               <ErrorNote message={error} />
 
-              <button className="btn btn-aurora group relative w-full overflow-hidden !rounded-xl !py-3.5 !text-[15px]" disabled={busy}>
+              <button className="btn btn-brass group relative w-full overflow-hidden !rounded-xl !py-3.5 !text-[15px] shadow-lg shadow-violet-600/20" disabled={busy}>
                 {busy
                   ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />Signing in…</>
                   : <><span>Sign in to Workforce360</span><Icon name="back" size={17} className="rotate-180 transition-transform group-hover:translate-x-1" /></>}
@@ -105,21 +94,20 @@ export default function Login() {
               </button>
               {busy && slow && <p role="status" className="text-xs text-slate">The server is waking up after a quiet spell. This can take up to a minute.</p>}
               {!busy && <p className="hidden text-center text-[11px] text-slate-400 sm:block">Press <kbd className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-500 shadow-[0_1px_0_rgba(23,18,51,.08)]">Enter</kbd> to sign in</p>}
-            </motion.div>
+            </div>
 
-            <motion.p variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: { duration: .4, ease: [0.22, 1, 0.36, 1] } } }} className="mt-5 text-xs leading-relaxed text-slate">
+            <p className="mt-5 text-xs leading-relaxed text-slate">
               Forgot your password? Ask your admin for a temporary one.
-            </motion.p>
+            </p>
 
-            <motion.div variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: { duration: .4, ease: [0.22, 1, 0.36, 1] } } }} className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5 [@media(max-height:820px)]:hidden" aria-hidden>
+            <div className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5 [@media(max-height:820px)]:hidden" aria-hidden>
               {([['key', 'Encrypted', 'session'], ['users', 'Role-based', 'access'], ['check', 'Instant', 'revocation']] as const).map(([icon, a, b]) => (
                 <div key={a} className="flex flex-col items-center gap-1.5 text-center">
-                  <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-violet-500/12 via-fuchsia-500/10 to-cyan-400/15 text-brass-dark ring-1 ring-violet-200/60"><Icon name={icon} size={17} /></span>
+                  <span className="text-brass-dark"><Icon name={icon} size={18} /></span>
                   <span className="text-[11px] font-semibold leading-tight text-slate-600">{a}<br />{b}</span>
                 </div>
               ))}
-            </motion.div>
-            </motion.div>
+            </div>
             </form>
           </div>
 
