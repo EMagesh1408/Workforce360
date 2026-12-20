@@ -23,6 +23,9 @@ export default function Login() {
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(''); setBusy(true); setSlow(false);
+    // Dismiss the phone keyboard now, before the animation plays, so its
+    // viewport resize doesn't snap/zoom the screen mid-cinematic.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const wake = setTimeout(() => setSlow(true), 5000);
     try {
       const { user } = await api<{ user: Me }>('/auth/login', { method: 'POST', body: { email, password } });
@@ -140,13 +143,14 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
   const gid = useId();
   const words = text.split(' ');
   const bye = mode === 'bye';
-  // No emblem zoom-in on phones — it reads as the screen auto-zooming.
+  // No zoom-in on phones — the expanding circle, emblem scale and badge pop
+  // read as the screen auto-zooming; phones get a plain fade instead.
   const small = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches;
   return (
     <motion.div className="fixed inset-0 z-[70] overflow-y-auto text-center text-ink"
       style={{ background: 'radial-gradient(900px 560px at 50% 18%, rgba(124,58,237,.16), transparent 60%), radial-gradient(700px 500px at 82% 92%, rgba(34,211,238,.18), transparent 55%), radial-gradient(600px 420px at 15% 85%, rgba(217,70,239,.10), transparent 55%), linear-gradient(180deg,#ffffff 0%,#f4f5fb 100%)' }}
-      initial={{ clipPath: 'circle(0% at 50% 50%)' }} animate={{ clipPath: 'circle(150% at 50% 50%)' }} exit={{ opacity: 0, scale: .99 }}
-      transition={{ duration: .65, ease: [0.76, 0, 0.24, 1] }} role="status" aria-live="polite">
+      initial={small ? { opacity: 0 } : { clipPath: 'circle(0% at 50% 50%)' }} animate={small ? { opacity: 1 } : { clipPath: 'circle(150% at 50% 50%)' }} exit={{ opacity: 0, scale: small ? 1 : .99 }}
+      transition={{ duration: small ? .35 : .65, ease: [0.76, 0, 0.24, 1] }} role="status" aria-live="polite">
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
         <div className="orb-a absolute -top-32 -left-24 size-[26rem] rounded-full bg-violet-300/35 blur-3xl" />
         <div className="orb-b absolute -bottom-36 -right-20 size-[24rem] rounded-full bg-cyan-200/40 blur-3xl" style={{ animationDelay: '-6s' }} />
@@ -194,7 +198,7 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
           </div>
           {/* badge straddling the bottom of the ring, flex-centred so it stays on-axis */}
           <div className="absolute inset-x-0 -bottom-3 flex justify-center">
-            <motion.span initial={{ opacity: 0, scale: 0, rotate: -30 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: .75, type: 'spring', stiffness: 260, damping: 16 }}
+            <motion.span initial={small ? { opacity: 0 } : { opacity: 0, scale: 0, rotate: -30 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: .75, type: 'spring', stiffness: 260, damping: 16 }}
               className="grid size-12 place-items-center rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-cyan-400 shadow-[0_16px_36px_-8px_rgb(217_70_239/.55)] ring-4 ring-white">
               {bye ? (
                 <motion.svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
