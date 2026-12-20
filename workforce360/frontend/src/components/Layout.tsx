@@ -37,6 +37,7 @@ export default function Layout() {
   }, []);
 
   const load = useCallback(() => api<{ notifications: Note[]; unread: number; unseen: number }>('/notifications').then((r) => { setNotes(r.notifications); setUnread(r.unread); setUnseen(r.unseen); }).catch(() => {}), []);
+  useEffect(() => { window.scrollTo(0, 0); }, []); // start aligned at the top when arriving via the login animation
   useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 10000); return () => clearInterval(t); }, []);
   useEffect(() => { setOpen(false); setMore(false); setMenu(false); }, [pathname]);

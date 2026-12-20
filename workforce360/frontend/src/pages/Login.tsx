@@ -13,6 +13,7 @@ export default function Login() {
   const [remember, setRemember] = useState(true);
   const emailRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
+    window.scrollTo(0, 0); // always start aligned at the top (e.g. returning here after sign-out)
     const saved = localStorage.getItem('wf_email'); if (saved) setEmail(saved);
     // Autofocus on phones makes the browser zoom/scroll to the field and pop
     // the keyboard on load — only pre-focus on precise pointers (desktop).
@@ -26,6 +27,7 @@ export default function Login() {
     // Dismiss the phone keyboard now, before the animation plays, so its
     // viewport resize doesn't snap/zoom the screen mid-cinematic.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    window.scrollTo(0, 0); // phone browsers scroll to the focused field; reset so the next screen starts aligned at the top
     const wake = setTimeout(() => setSlow(true), 5000);
     try {
       const { user } = await api<{ user: Me }>('/auth/login', { method: 'POST', body: { email, password } });
@@ -148,8 +150,14 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
   // gets a plain fade instead. <1024px matches the app's phone layout, so
   // landscape phones and tablets are covered too.
   const small = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1023px)').matches;
+  // Lock background scroll while shown so the page behind can't shift; restored on unmount.
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
   return (
-    <motion.div className="fixed inset-0 z-[70] overflow-y-auto text-center text-ink"
+    <motion.div className="fixed inset-x-0 top-0 h-[100svh] w-full overflow-y-auto overflow-x-hidden text-center text-ink"
       style={{ background: 'radial-gradient(900px 560px at 50% 18%, rgba(124,58,237,.16), transparent 60%), radial-gradient(700px 500px at 82% 92%, rgba(34,211,238,.18), transparent 55%), radial-gradient(600px 420px at 15% 85%, rgba(217,70,239,.10), transparent 55%), linear-gradient(180deg,#ffffff 0%,#f4f5fb 100%)' }}
       initial={small ? { opacity: 0 } : { clipPath: 'circle(0% at 50% 50%)' }} animate={small ? { opacity: 1 } : { clipPath: 'circle(150% at 50% 50%)' }} exit={{ opacity: 0, scale: small ? 1 : .99 }}
       transition={{ duration: small ? .35 : .65, ease: [0.76, 0, 0.24, 1] }} role="status" aria-live="polite">
