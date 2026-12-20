@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { api, roleLabel } from '../api';
 import { useAuth } from '../auth';
 import { Cinematic } from '../pages/Login';
@@ -68,8 +68,9 @@ export default function Layout() {
     { to: '/instructions', label: 'Instructions', icon: 'megaphone', main: false },
     ...(staff ? [{ to: '/reports', label: 'Reports', icon: 'chart', main: false }] : []),
   ];
-  const side = ({ isActive }: { isActive: boolean }) => `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 ${isActive ? 'bg-gradient-to-r from-white/15 to-white/5 text-white ring-1 ring-white/15 shadow-lg shadow-black/10' : 'text-[#a7b2cc] hover:bg-white/5 hover:text-white hover:translate-x-0.5'}`;
-  const tab = ({ isActive }: { isActive: boolean }) => `relative flex-1 min-w-0 flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10.5px] leading-tight font-semibold transition-colors ${isActive ? 'text-brass-light' : 'text-[#8B93B8] hover:text-white'}`;
+  const side = ({ isActive }: { isActive: boolean }) => `group relative flex items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors duration-150 ${isActive ? 'text-white' : 'text-[#a7b2cc] hover:bg-white/5 hover:text-white hover:translate-x-0.5'}`;
+  const tab = `relative flex-1 min-w-0 flex items-center justify-center rounded-full transition-transform duration-150 active:scale-95`;
+  const tabInner = (isActive: boolean) => `relative z-10 flex flex-col items-center gap-1 px-1 py-2 text-[10.5px] leading-tight font-semibold transition-colors duration-200 ${isActive ? 'text-white' : 'text-[#AEB6D8]'}`;
   const showReminder = unseen > 0 && !open && Date.now() >= snoozeUntil;
   const moreActive = items.filter((i) => !i.main).some((i) => pathname.startsWith(i.to)) || pathname === '/password';
   const mainItems = items.filter((i) => i.main); const extraItems = items.filter((i) => !i.main);
@@ -77,16 +78,19 @@ export default function Layout() {
   const navLink = (i: NavItem) => (
     <NavLink key={i.to + i.label} to={i.to} end={i.to === '/'} className={side}>
       {({ isActive }) => (<>
-        <span className={`transition-colors ${isActive ? 'text-brass-light' : 'text-[#8B93B8] group-hover:text-white'}`}><Icon name={i.icon} size={19} /></span>
-        {i.label}
-        {isActive && <span className="ml-auto size-1.5 rounded-full bg-brass-light shadow-[0_0_8px_2px_#A78BFA88]" aria-hidden />}
+        {isActive && <motion.span layoutId="sidebar-pill" initial={false} transition={{ type: 'spring', stiffness: 420, damping: 36, mass: .7 }} className="absolute inset-0 rounded-xl bg-gradient-to-r from-white/20 to-white/5 ring-1 ring-white/20 shadow-lg shadow-black/15" aria-hidden />}
+        <span className="relative z-10 flex w-full items-center gap-3">
+          <span className={`transition-all duration-200 ${isActive ? 'scale-110 text-brass-light' : 'text-[#8B93B8] group-hover:text-white'}`}><Icon name={i.icon} size={19} /></span>
+          {i.label}
+          {isActive && <span className="ml-auto size-1.5 rounded-full bg-brass-light shadow-[0_0_8px_2px_#A78BFA88]" aria-hidden />}
+        </span>
       </>)}
     </NavLink>
   );
 
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="hidden lg:flex lg:w-72 lg:h-screen lg:sticky lg:top-0 flex-col p-5 sidebar-bg text-white border-r border-white/10 shadow-2xl">
+      <aside className="hidden lg:flex lg:w-72 lg:shrink-0 lg:h-[calc(100dvh-2rem)] lg:sticky lg:top-4 lg:my-4 lg:ml-4 flex-col p-5 liquid-glass text-white rounded-[28px]">
         <div className="px-1 pb-6 mb-6 border-b border-white/10">
           <div className="flex items-center gap-3.5">
             <span className="size-11 rounded-2xl grid place-items-center text-white font-display font-bold text-xl shadow-lg shadow-[#5F68C3]/40 ring-1 ring-white/40" style={{ background: 'linear-gradient(135deg,#5F68C3,#48509E)' }}>W</span>
@@ -189,7 +193,7 @@ export default function Layout() {
 
       {more && (<>
         <button className="lg:hidden fixed inset-0 z-30 bg-navy/50 backdrop-blur-[2px] fade cursor-default" aria-label="Close menu" tabIndex={-1} onClick={() => setMore(false)} />
-        <div className="lg:hidden fixed z-40 inset-x-3 bottom-24 rounded-3xl sidebar-bg text-white border border-white/10 shadow-2xl p-3 rise" role="menu">
+        <div className="lg:hidden fixed z-40 inset-x-3 bottom-[5.75rem] liquid-glass text-white rounded-[28px] p-3 rise" role="menu">
           <div className="flex items-center gap-3 px-2 pb-3 mb-2 border-b border-white/10"><Avatar name={user.name} color="#5F68C3" /><div className="min-w-0"><p className="font-semibold truncate">{user.name}</p><p className="text-xs text-[#9BA3CC] truncate">{roleLabel[user.role] ?? user.role}{user.headedTeam ? ` · ${user.headedTeam.name}` : ''}</p></div></div>
           {[...items.filter((i) => !i.main), { to: '/password', label: 'Change password', icon: 'key', main: false }].map((i) => (
             <NavLink key={i.to} to={i.to} role="menuitem" className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium transition ${isActive ? 'bg-white/10 text-white ring-1 ring-white/15' : 'text-[#C7CDF2] hover:bg-white/5 hover:text-white'}`}><span className="text-brass-light"><Icon name={i.icon} size={19} /></span>{i.label}</NavLink>))}
@@ -197,9 +201,27 @@ export default function Layout() {
           <button role="menuitem" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium text-[#f0a08e] hover:bg-coral/15 transition" onClick={logout}><Icon name="out" size={19} />Sign out</button>
         </div></>)}
 
-      <nav className="lg:hidden fixed bottom-3 inset-x-3 z-40 flex rounded-3xl sidebar-bg border border-white/10 shadow-2xl shadow-navy/50 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-1" aria-label="Main">
-        {items.filter((i) => i.main).map((i) => <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => tab({ isActive: isActive && !more })}><Icon name={i.icon} size={21} /><span className="truncate max-w-full px-0.5">{i.to === '/' ? 'Home' : i.label}</span></NavLink>)}
-        <button className={tab({ isActive: more || moreActive })} aria-expanded={more} onClick={() => { setMore(!more); setOpen(false); }}><Icon name="menu" size={21} />More</button>
+      <nav className="lg:hidden fixed bottom-3 inset-x-3 z-40" aria-label="Main">
+        <div className="liquid-glass flex items-stretch gap-1 rounded-[30px] px-1.5 pt-1.5 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+          {items.filter((i) => i.main).map((i) => (
+            <NavLink key={i.to} to={i.to} end={i.to === '/'} className={tab} aria-label={i.label}>
+              {({ isActive }) => { const active = isActive && !more; return (<>
+                {active && <motion.span layoutId="mobile-tab-pill" initial={false} transition={{ type: 'spring', stiffness: 480, damping: 38, mass: .7 }} className="liquid-pill absolute inset-0 rounded-full" aria-hidden />}
+                <span className={tabInner(active)}>
+                  <span className={`transition-transform duration-200 ${active ? 'scale-110 -translate-y-px' : ''}`}><Icon name={i.icon} size={21} /></span>
+                  <span className="max-w-full truncate px-0.5">{i.to === '/' ? 'Home' : i.label}</span>
+                </span>
+              </>); }}
+            </NavLink>
+          ))}
+          <button className={tab} aria-expanded={more} aria-label="More" onClick={() => { setMore(!more); setOpen(false); }}>
+            {(more || moreActive) && <motion.span layoutId="mobile-tab-pill" initial={false} transition={{ type: 'spring', stiffness: 480, damping: 38, mass: .7 }} className="liquid-pill absolute inset-0 rounded-full" aria-hidden />}
+            <span className={tabInner(more || moreActive)}>
+              <span className={`transition-transform duration-200 ${(more || moreActive) ? 'scale-110 -translate-y-px' : ''}`}><Icon name="menu" size={21} /></span>
+              <span className="px-0.5">More</span>
+            </span>
+          </button>
+        </div>
       </nav>
       <AnimatePresence>{leaving && <Cinematic text={`See you tomorrow, ${(user.name || '').split(' ')[0] || 'there'}`} sub="Signing you out securely" />}</AnimatePresence>
     </div>
