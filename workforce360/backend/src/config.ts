@@ -14,10 +14,9 @@ if (!IANAZone.isValidZone(timezone)) {
 
 const int = (v: string | undefined, fallback: number, min = 0) => Math.max(min, Number.isFinite(Number(v)) && v !== undefined && v !== '' ? Number(v) : fallback);
 
-/** Supabase (Postgres) connection settings. The service_role key lives ONLY on the server. */
-export const supabaseUrl = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-export const supabaseServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-export const supabaseConfigured = Boolean(supabaseUrl && supabaseServiceKey);
+/** MongoDB connection string (server only — never ship it to the browser). */
+export const mongodbUri = (process.env.MONGODB_URI || '').trim();
+export const mongoConfigured = Boolean(mongodbUri);
 
 export const config = {
   port: Number(process.env.PORT) || 4000,

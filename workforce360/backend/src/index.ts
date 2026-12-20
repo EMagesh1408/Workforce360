@@ -1,9 +1,11 @@
-import { config, supabaseConfigured } from './config.js';
+import { config, mongoConfigured } from './config.js';
+import { connectDB } from './db.js';
 import { app } from './app.js';
 
-if (!supabaseConfigured) {
-  console.error('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set, so data routes will fail until they are. See README → Supabase setup.');
+if (!mongoConfigured) {
+  console.error('MONGODB_URI is not set, so data routes will fail until it is. See README → MongoDB setup.');
 } else {
-  console.log('Workforce360 connected to Supabase (Postgres).');
+  // One pooled connection for the process; db.ts reuses it on every query.
+  void connectDB().catch((err: Error) => console.error('MongoDB connection failed:', err.message));
 }
 app.listen(config.port, () => console.log(`Workforce360 API listening on port ${config.port}`));

@@ -16,7 +16,7 @@ export function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T
   return result.data;
 }
 
-/** Ids are Supabase/Postgres UUIDs. */
+/** Ids are UUID strings (kept from the previous database so existing ids stay valid). */
 export const objectId = z.string().uuid('Invalid id');
 export const dateKey = z
   .string()

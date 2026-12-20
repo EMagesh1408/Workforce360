@@ -21,7 +21,5 @@ services:
         value: "2"
       - key: APP_TIMEZONE
         value: Asia/Kolkata
-      - key: SUPABASE_URL
-        sync: false       # your Supabase project URL
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false       # service_role secret key (server only)
+      - key: MONGODB_URI
+        sync: false       # MongoDB Atlas connection string (server only)

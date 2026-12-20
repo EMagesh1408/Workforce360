@@ -1,6 +1,6 @@
 /**
- * API shapes. Database rows are snake_case Postgres records; the frontend contract
- * (kept unchanged through the Supabase migration) uses camelCase with `_id` ids.
+ * API shapes. Database rows are snake_case records; the frontend contract
+ * uses camelCase with `_id` ids.
  * Everything the client receives passes through one of these mappers, so internal
  * columns (password_hash, token_version, …) can never leak.
  */

@@ -1,4 +1,4 @@
-/** Domain types shared across routes. Plain objects (no ORM documents) for Supabase rows. */
+/** Domain types shared across routes. Plain objects (no Mongoose documents) for database rows. */
 
 export const ROLES = ['admin', 'team_head', 'employee'] as const;
 export type Role = (typeof ROLES)[number];

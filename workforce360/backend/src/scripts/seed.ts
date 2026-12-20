@@ -1,13 +1,15 @@
 import bcrypt from 'bcryptjs';
-import { insertUser, listUsers } from '../db.js';
-import { supabaseConfigured } from '../config.js';
+import { connectDB, disconnectDB, insertUser, listUsers } from '../db.js';
+import { mongoConfigured } from '../config.js';
 import { password as passwordRule } from '../utils/http.js';
 import { today } from '../utils/time.js';
 
-if (!supabaseConfigured) {
-  console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in backend/.env first (see README → Supabase setup).');
+if (!mongoConfigured) {
+  console.error('Set MONGODB_URI in backend/.env first (see README → MongoDB setup).');
   process.exit(1);
 }
+
+await connectDB();
 
 const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 const adminPassword = process.env.ADMIN_PASSWORD || '';
@@ -19,6 +21,7 @@ if (admins.length) {
   const check = passwordRule.safeParse(adminPassword);
   if (!email || !check.success) {
     console.error('Set ADMIN_EMAIL and ADMIN_PASSWORD (10+ characters, letters and numbers) in backend/.env');
+    await disconnectDB();
     process.exit(1);
   }
   await insertUser({
@@ -33,3 +36,4 @@ if (admins.length) {
 }
 
 console.log('Setup complete. The database holds only the admin account. Sign in, then create teams, shifts and people from the People page.');
+await disconnectDB();

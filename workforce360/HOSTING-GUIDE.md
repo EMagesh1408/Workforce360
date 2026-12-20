@@ -3,11 +3,11 @@
 Complete step-by-step guide to put Workforce360 online:
 
 ```
-Browser ──► Vercel (frontend) ──/api proxy──► Render (backend API) ──► Supabase (Postgres database)
+Browser ──► Vercel (frontend) ──/api proxy──► Render (backend API) ──► MongoDB Atlas (database)
 ```
 
-The browser **never** talks to Supabase directly. Only the backend does, using the secret
-`service_role` key. That key lives only in Render's environment variables and your local
+The browser **never** talks to MongoDB directly. Only the backend does, using the secret
+`MONGODB_URI` connection string. That lives only in Render's environment variables and your local
 `backend/.env` — never in the frontend, never in GitHub.
 
 **Repo layout rule:** push the *contents of this `workforce360` folder* to GitHub so the repo
@@ -15,33 +15,36 @@ root contains `backend/`, `frontend/`, and `render.yaml`. Everything below assum
 
 | Piece | Host | Config already in repo |
 |---|---|---|
-| Database | Supabase (Postgres) | `backend/supabase/schema.sql` |
+| Database | MongoDB Atlas (Mongoose) | `backend/src/models.ts` (collections/indexes are created by the app) |
 | Backend API | Render (Node/Express) | `render.yaml` |
 | Frontend | Vercel (Vite/React) | `frontend/vercel.json` |
 
 ---
 
-## Step 1 — Database on Supabase (10 minutes, once)
+## Step 1 — Database on MongoDB Atlas (10 minutes, once)
 
-1. Go to [supabase.com](https://supabase.com) → sign up → **New project**
-   - Name: `workforce360`
-   - Region: the one closest to your users (e.g. South Asia / Mumbai)
-   - Database password: invent a strong one and save it somewhere safe
-   - Wait until the project finishes provisioning (~1–2 minutes)
-2. In the dashboard sidebar open **SQL Editor → New query**.
-3. Open `backend/supabase/schema.sql` from this folder, copy **the entire file**, paste it into
-   the SQL Editor, and click **Run**.
-   - This creates all tables (`users`, `teams`, `shifts`, `attendance`, `leaves`,
-     `work_entries`, `notifications`, `instructions`, `notices`, `security_events`) with
-     indexes, plus Row Level Security lockdown: the public anon key can read **nothing**;
-     only the backend's service-role key can access data.
-   - Verify: open **Table Editor** — all tables should be listed (empty is correct).
-4. Get your two secrets: **Project Settings** (gear icon, bottom-left) → **API**:
-   - **Project URL** → this is `SUPABASE_URL`
-   - **`service_role` secret key** → this is `SUPABASE_SERVICE_ROLE_KEY`
-     (⚠️ *not* the `anon`/`publishable` key — that one is deliberately blocked by RLS)
+1. Go to [mongodb.com/atlas](https://www.mongodb.com/atlas) → sign up → **Create a free cluster**
+   - Region: the one closest to your users (e.g. South Asia / Mumbai, `ap-south-1`)
+   - Wait until the cluster is ready (~2–3 minutes)
+2. **Database Access** → **Add New Database User**: invent a strong username/password and save
+   them somewhere safe. (This user is only for the backend.)
+3. **Network Access** → **Add IP Address** → **Allow Access from Anywhere** (`0.0.0.0/0`).
+   Render's outbound IPs are not fixed; the strong password above is what protects the cluster.
+4. **Connect → Drivers** → copy the connection string, e.g.
+   `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/workforce360?retryWrites=true&w=majority`
+   — that is `MONGODB_URI`. Replace `<user>`/`<password>` if the template shows placeholders,
+   and URL-encode special characters in the password (`@` → `%40`, `:` → `%3A`, …).
+5. There is **no schema to run**: Mongoose creates the collections (`users`, `teams`,
+   `shifts`, `attendance`, `leaves`, `work_entries`, `notifications`, `instructions`,
+   `notices`, `security_events`) and their indexes itself on first use.
 
-Keep these two values handy for Step 2.
+**Migrating from the old Supabase project instead?** Also note its Project URL and
+`service_role` key (Project Settings → API), put them in `backend/.env` as `SUPABASE_URL` /
+`SUPABASE_SERVICE_ROLE_KEY`, and after Step 3 run `npm run migrate` in `backend/` — it copies
+every row with the same ids, relations and password hashes. Run `npm run migrate:dry-run`
+first to preview the counts.
+
+Keep the connection string handy for Step 2.
 
 ---
 
@@ -55,8 +58,9 @@ Keep these two values handy for Step 2.
    `workforce360-api` web service automatically (root directory `backend`,
    build `npm install --include=dev && npm run build`, start `npm start`).
 3. When prompted for values, fill in:
-   - `SUPABASE_URL` — from Step 1.4
-   - `SUPABASE_SERVICE_ROLE_KEY` — from Step 1.4
+   - `MONGODB_URI` — from Step 1.4
+   - (Existing service? Dashboard → your service → **Environment**: delete the old
+     `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`, add `MONGODB_URI`, then redeploy.)
    
    Everything else is preset by `render.yaml`: `JWT_SECRET` is auto-generated for you,
    `COOKIE_SECURE=true`, `TRUST_PROXY=2`, `APP_TIMEZONE=Asia/Kolkata`, `NODE_VERSION=22`.
@@ -87,8 +91,7 @@ Keep these two values handy for Step 2.
 
 | Variable | Where | Value |
 |---|---|---|
-| `SUPABASE_URL` | Render + local `.env` | Supabase Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Render + local `.env` | service-role secret key |
+| `MONGODB_URI` | Render + local `.env` | MongoDB Atlas connection string (server only) |
 | `JWT_SECRET` | Render (auto-generated) / local `.env` | 48-byte random hex |
 | `COOKIE_SECURE` | Render | `true` (preset) |
 | `TRUST_PROXY` | Render | `2` (preset) |
@@ -107,12 +110,12 @@ people/teams. Easiest way (free Render has no shell): run it from your own PC.
 
 1. In `backend/.env` make sure these are set (values from Step 1.4 + your admin login):
    ```
-   SUPABASE_URL=https://your-project.supabase.co
-   SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+   MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/workforce360?retryWrites=true&w=majority
    ADMIN_NAME=Your Name
    ADMIN_EMAIL=you@company.com
    ADMIN_PASSWORD=a-long-password1
    ```
+   (Migrating existing data? Skip the seed — run `npm run migrate` instead, see Step 1.)
 2. From your PC:
    ```bash
    cd backend
@@ -160,7 +163,7 @@ people/teams. Easiest way (free Render has no shell): run it from your own PC.
 | Build Command | `npm run build` (from `vercel.json`) |
 | Output Directory | `dist` (from `vercel.json`) |
 | Install Command | default (`npm install`) |
-| **Environment Variables** | **leave empty** — none are needed on Vercel. Never add Supabase keys here |
+| **Environment Variables** | **leave empty** — none are needed on Vercel. Never add `MONGODB_URI` here |
 
 Click **Deploy** and wait for “Deployment READY / Successfully deployed”.
 
@@ -226,9 +229,9 @@ Render to the Starter plan for always-on with zero cold starts.
 
 ## Updating the app later
 
-Just push to GitHub — Render and Vercel redeploy automatically. No database migration is
-needed unless `backend/supabase/schema.sql` itself changes (then re-run it in the SQL Editor;
-it is written to be safe to re-run for table creation).
+Just push to GitHub — Render and Vercel redeploy automatically. No database migration step is
+needed for ordinary updates: Mongoose creates new collections/indexes itself when the models in
+`backend/src/models.ts` change.
 
 ---
 
@@ -236,23 +239,23 @@ it is written to be safe to re-run for table creation).
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Login says “Database is not configured…” | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` missing or wrong in Render | Dashboard → your service → Environment → re-check both values → redeploy |
-| Login returns 500 | Schema not run, or anon key used instead of service-role key | Re-run `schema.sql` in SQL Editor; copy the **service_role** key |
+| Login says “Database is not configured…” | `MONGODB_URI` missing in Render | Dashboard → your service → Environment → set `MONGODB_URI` → redeploy |
+| Login returns 500 / server log says “MongoDB connection failed” | Wrong connection string, bad password, or Atlas Network Access blocking Render | Re-copy the string from Atlas **Connect → Drivers**; check the password is URL-encoded; confirm Network Access allows `0.0.0.0/0` |
 | `Cannot find module '…/backend/dist/index.js'` at startup | Build command / Root Directory wrong on the Render service, so `tsc` never ran | Settings → Root Directory `backend`, Build `npm install --include=dev && npm run build`, Start `npm start` → **Clear build cache & deploy** |
 | Frontend loads, but API calls return HTML / 404 | `frontend/vercel.json` still has `YOUR-API-NAME` placeholder | Fix hostname to your Render host, push, redeploy Vercel |
 | First visit very slow (~1 min), then fine | Free Render sleep/cold start | Step 5 (UptimeRobot) or paid plan |
 | Seed says an admin already exists | Correct behaviour — seed runs once | Sign in with that admin; create everyone else in the app |
-| Seed creates nothing / errors on connection | Local `.env` Supabase values differ from Render's | Use the exact same Project URL + service key in both places |
+| Seed creates nothing / errors on connection | Local `.env` `MONGODB_URI` differs from Render's | Use the exact same connection string in both places |
 | constantly signed out | Opening the raw Render URL over http (secure cookie) | Always use the Vercel HTTPS URL |
-| “That email is already in use” when adding people | Duplicate account in Supabase | Find the person in People tab / Table Editor; edit or deactivate |
+| “That email is already in use” when adding people | Duplicate account in MongoDB | Find the person in the People tab; edit or deactivate |
 
 **Render logs:** Dashboard → your service → **Logs** — if something 500s, the answer is there.
 **Vercel logs:** Project → Deployments → click a deployment → Function/Build logs.
 
 ## Security checklist
 
-- [ ] `service_role` key exists **only** in Render env vars + your local `backend/.env`
+- [ ] `MONGODB_URI` exists **only** in Render env vars + your local `backend/.env`
 - [ ] Never commit `.env` (already git-ignored) and never paste keys into frontend code or issues
-- [ ] RLS stays enabled with no public policies (default from `schema.sql`) — do not add anon policies
+- [ ] Atlas database user has a long unique password; Network Access is `0.0.0.0/0` only because Render has no fixed IP
 - [ ] Admin password is long + unique; rotate it via the app's Change Password after first sign-in if needed
-- [ ] Sign-in/sign-out/password events are recorded in the `security_events` table (Supabase Table Editor)
+- [ ] Sign-in/sign-out/password events are recorded in the `security_events` collection (Atlas → Browse Collections)

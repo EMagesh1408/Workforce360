@@ -1,21 +1,22 @@
 # Workforce360
 
 Attendance and leave management for admins, team heads and employees.
-React + TypeScript + Vite + Tailwind (frontend) and Node + Express + Supabase/Postgres (backend).
+React + TypeScript + Vite + Tailwind (frontend) and Node + Express + MongoDB/Mongoose (backend). The browser never talks to the database directly — only the backend does.
 
 ```
 workforce360/
-  backend/    Express API, Supabase data layer, security, reports (schema in supabase/schema.sql)
+  backend/    Express API, MongoDB data layer (models in src/models.ts), security, reports
   frontend/   React app
 ```
 
-You need Node.js 20.19 or newer and a free [Supabase](https://supabase.com) project (step 1 below).
+You need Node.js 20.19 or newer and a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster (step 1 below).
 
-## Supabase setup (5 minutes, once)
+## MongoDB setup (5 minutes, once)
 
-1. Create a free project at supabase.com.
-2. In the dashboard open **SQL Editor**, paste the whole of `backend/supabase/schema.sql`, and click **Run**. This creates every table with Row Level Security enabled and **no public policies** — the anon key can read nothing; only this backend's service_role key can reach the data.
-3. In **Project Settings → API**, copy the **Project URL** and the **service_role secret key**.
+1. Create a free Atlas cluster, then **Database → Network Access** add `0.0.0.0/0` (Render has no fixed IP), and **Database → Database Access** create a database user.
+2. **Connect → Drivers** and copy the connection string — that is `MONGODB_URI`. Mongoose creates the collections and indexes itself on first use; there is no schema file to run.
+
+Migrating existing data from the old database? Add the old `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` to `backend/.env` as well, then run `npm run migrate:dry-run` to preview counts and `npm run migrate` to import (same ids, relations and password hashes; safe to re-run). See *Deploy* below.
 
 ## Step 1: Backend, login and roles
 
@@ -26,7 +27,7 @@ cp .env.example .env
 ```
 
 Edit `.env`:
-- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: from the Supabase setup above. The service key is a server secret — never put it in frontend code.
+- `MONGODB_URI`: from the MongoDB setup above. It is a server secret — never put it in frontend code.
 - `JWT_SECRET`: run `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and paste the result.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: your first admin (password 10+ characters, letters and numbers).
 
@@ -85,16 +86,15 @@ Sign in with the admin account. Everything under `/api` is proxied to the backen
 
 The database starts empty. `npm run seed` creates only the first admin; there are no sample people, teams, shifts or team heads. The admin builds everything from the People page.
 
-**1. Database.** Create a free Supabase project and run `backend/supabase/schema.sql` in its SQL Editor (see *Supabase setup* above). Copy the Project URL and service_role key.
+**1. Database.** Create a free MongoDB Atlas cluster (see *MongoDB setup* above) and copy its connection string. If you are migrating from the old Supabase project, run `npm run migrate` in `backend/` once with both databases configured in `.env` — ids and password hashes carry over, so existing users keep signing in with the same passwords.
 
 **2. Backend on Render.** Push this folder to GitHub. In Render choose New, Blueprint, and select the repository (it reads `render.yaml`). Fill in:
 
 | Variable | Value |
 | --- | --- |
-| `SUPABASE_URL` | Supabase Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | service_role secret key (server only) |
+| `MONGODB_URI` | MongoDB Atlas connection string (server only) |
 
-`JWT_SECRET` is generated for you. Then open the service's Shell and run `ADMIN_EMAIL=you@company.com ADMIN_PASSWORD='a-long-password1' npm run seed` once to create the admin (free plans without a Shell can run the seed from your own computer with the same Supabase settings).
+`JWT_SECRET` is generated for you. For a brand-new database, open the service's Shell and run `ADMIN_EMAIL=you@company.com ADMIN_PASSWORD='a-long-password1' npm run seed` once to create the admin (free plans without a Shell can run the seed from your own computer with the same `MONGODB_URI`).
 
 **4. Frontend on Vercel.** Edit `frontend/vercel.json` and replace `YOUR-API-NAME.onrender.com` with your Render address. Import the repository in Vercel, set the Root Directory to `frontend`, and deploy. Optionally set `VITE_ORG_NAME` to show your organisation's name in the menu.
 
@@ -122,10 +122,10 @@ Notifications are in-app only — no email is sent. Every notification (leave re
 
 - No sign-up route exists. Accounts are created by an admin or a team head.
 - Passwords are hashed with bcrypt (12 rounds). Login uses an httpOnly, SameSite=Strict cookie holding an HS256 JWT pinned to this issuer (8 hours); the token carries a version that password resets and deactivation bump to end sessions instantly.
-- Every request re-reads the user from Supabase, so role changes apply at once.
+- Every request re-reads the user from MongoDB, so role changes apply at once.
 - Role checks run in the backend. A team head's data queries are limited to their own team's user ids in one place (`backend/src/utils/scope.ts`).
 - Login is rate limited (10 failures per 15 minutes) plus a global API limiter; Helmet security headers and a 50 KB body limit are on.
-- Supabase Row Level Security is enabled with no public policies: the browser never talks to Supabase and only this server's service_role key (kept in `backend/.env`, never shipped to the frontend) can access data.
+- The browser never talks to MongoDB: only this server can, using `MONGODB_URI` (kept in `backend/.env`, never shipped to the frontend). Login is one indexed lookup by email plus a bcrypt compare, list endpoints keep their row limits and use lean queries, and API responses are gzip-compressed.
 - Sign-ins (success and failure), sign-outs and password changes/resets are written to the `security_events` audit table.
 
 ## Working hours rules
