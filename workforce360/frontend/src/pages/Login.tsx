@@ -157,7 +157,7 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
     return () => { document.body.style.overflow = prev; };
   }, []);
   return (
-    <motion.div className="fixed inset-x-0 top-0 h-[100svh] w-full overflow-y-auto overflow-x-hidden text-center text-ink"
+    <motion.div className="fixed inset-0 z-[70] overflow-y-auto overflow-x-hidden text-center text-ink"
       style={{ background: 'radial-gradient(900px 560px at 50% 18%, rgba(124,58,237,.16), transparent 60%), radial-gradient(700px 500px at 82% 92%, rgba(34,211,238,.18), transparent 55%), radial-gradient(600px 420px at 15% 85%, rgba(217,70,239,.10), transparent 55%), linear-gradient(180deg,#ffffff 0%,#f4f5fb 100%)' }}
       initial={small ? { opacity: 0 } : { clipPath: 'circle(0% at 50% 50%)' }} animate={small ? { opacity: 1 } : { clipPath: 'circle(150% at 50% 50%)' }} exit={{ opacity: 0, scale: small ? 1 : .99 }}
       transition={{ duration: small ? .35 : .65, ease: [0.76, 0, 0.24, 1] }} role="status" aria-live="polite">
