@@ -68,7 +68,7 @@ export default function Layout() {
     { to: '/instructions', label: 'Instructions', icon: 'megaphone', main: false },
     ...(staff ? [{ to: '/reports', label: 'Reports', icon: 'chart', main: false }] : []),
   ];
-  const side = ({ isActive }: { isActive: boolean }) => `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 ${isActive ? 'bg-gradient-to-r from-white/15 to-white/5 text-white ring-1 ring-white/15 shadow-lg shadow-black/10' : 'text-[#a7b2cc] hover:bg-white/5 hover:text-white hover:translate-x-0.5'}`;
+  const side = ({ isActive }: { isActive: boolean }) => `group relative flex items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors duration-150 ${isActive ? 'text-white' : 'text-[#a7b2cc] hover:bg-white/5 hover:text-white hover:translate-x-0.5'}`;
   const tab = `relative flex-1 min-w-0 flex items-center justify-center rounded-full transition-transform duration-150 active:scale-95`;
   const tabInner = (isActive: boolean) => `relative z-10 flex flex-col items-center gap-1 px-1 py-2 text-[10.5px] leading-tight font-semibold transition-colors duration-200 ${isActive ? 'text-white' : 'text-[#AEB6D8]'}`;
   const showReminder = unseen > 0 && !open && Date.now() >= snoozeUntil;
@@ -78,16 +78,19 @@ export default function Layout() {
   const navLink = (i: NavItem) => (
     <NavLink key={i.to + i.label} to={i.to} end={i.to === '/'} className={side}>
       {({ isActive }) => (<>
-        <span className={`transition-colors ${isActive ? 'text-brass-light' : 'text-[#8B93B8] group-hover:text-white'}`}><Icon name={i.icon} size={19} /></span>
-        {i.label}
-        {isActive && <span className="ml-auto size-1.5 rounded-full bg-brass-light shadow-[0_0_8px_2px_#A78BFA88]" aria-hidden />}
+        {isActive && <motion.span layoutId="sidebar-pill" initial={false} transition={{ type: 'spring', stiffness: 420, damping: 36, mass: .7 }} className="absolute inset-0 rounded-xl bg-gradient-to-r from-white/20 to-white/5 ring-1 ring-white/20 shadow-lg shadow-black/15" aria-hidden />}
+        <span className="relative z-10 flex w-full items-center gap-3">
+          <span className={`transition-all duration-200 ${isActive ? 'scale-110 text-brass-light' : 'text-[#8B93B8] group-hover:text-white'}`}><Icon name={i.icon} size={19} /></span>
+          {i.label}
+          {isActive && <span className="ml-auto size-1.5 rounded-full bg-brass-light shadow-[0_0_8px_2px_#A78BFA88]" aria-hidden />}
+        </span>
       </>)}
     </NavLink>
   );
 
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="hidden lg:flex lg:w-72 lg:h-screen lg:sticky lg:top-0 flex-col p-5 sidebar-bg text-white border-r border-white/10 shadow-2xl">
+      <aside className="hidden lg:flex lg:w-72 lg:shrink-0 lg:h-[calc(100dvh-2rem)] lg:sticky lg:top-4 lg:my-4 lg:ml-4 flex-col p-5 liquid-glass text-white rounded-[28px]">
         <div className="px-1 pb-6 mb-6 border-b border-white/10">
           <div className="flex items-center gap-3.5">
             <span className="size-11 rounded-2xl grid place-items-center text-white font-display font-bold text-xl shadow-lg shadow-[#5F68C3]/40 ring-1 ring-white/40" style={{ background: 'linear-gradient(135deg,#5F68C3,#48509E)' }}>W</span>
