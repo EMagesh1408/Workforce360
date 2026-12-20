@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { api, ApiError, type Me } from '../api';
 import { useAuth } from '../auth';
@@ -11,7 +11,13 @@ export default function Login() {
   const [showPw, setShowPw] = useState(false);
   const [caps, setCaps] = useState(false);
   const [remember, setRemember] = useState(true);
-  useEffect(() => { const saved = localStorage.getItem('wf_email'); if (saved) setEmail(saved); }, []);
+  const emailRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const saved = localStorage.getItem('wf_email'); if (saved) setEmail(saved);
+    // Autofocus on phones makes the browser zoom/scroll to the field and pop
+    // the keyboard on load — only pre-focus on precise pointers (desktop).
+    if (window.matchMedia('(pointer: fine)').matches) emailRef.current?.focus({ preventScroll: true });
+  }, []);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [slow, setSlow] = useState(false);
   const [entering, setEntering] = useState<Me | null>(null);
 
@@ -58,7 +64,7 @@ export default function Login() {
               <label className="block text-[13px] font-semibold text-slate-700"><span className="mb-1.5 block">Work email</span>
                 <span className="relative block">
                   <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="mail" size={16} /></span>
-                  <input className="field !pl-11 !py-3 !rounded-xl" type="email" autoComplete="username" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
+                  <input ref={emailRef} className="field !pl-11 !py-3 !rounded-xl" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
                 </span></label>
 
               <label className="block text-[13px] font-semibold text-slate-700"><span className="mb-1.5 block">Password</span>
@@ -134,6 +140,8 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
   const gid = useId();
   const words = text.split(' ');
   const bye = mode === 'bye';
+  // No emblem zoom-in on phones — it reads as the screen auto-zooming.
+  const small = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches;
   return (
     <motion.div className="fixed inset-0 z-[70] overflow-y-auto text-center text-ink"
       style={{ background: 'radial-gradient(900px 560px at 50% 18%, rgba(124,58,237,.16), transparent 60%), radial-gradient(700px 500px at 82% 92%, rgba(34,211,238,.18), transparent 55%), radial-gradient(600px 420px at 15% 85%, rgba(217,70,239,.10), transparent 55%), linear-gradient(180deg,#ffffff 0%,#f4f5fb 100%)' }}
@@ -150,12 +158,12 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
           Workforce360
         </motion.p>
 
-        <motion.div initial={{ opacity: 0, scale: .92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: .28, duration: .65, ease: [0.22, 1, 0.36, 1] }}
+        <motion.div initial={{ opacity: 0, scale: small ? 1 : .92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: .28, duration: .65, ease: [0.22, 1, 0.36, 1] }}
           className="relative size-40 shrink-0 min-[400px]:size-44 sm:size-52" aria-hidden>
           {/* soft expanding pulse rings behind the emblem */}
           {!reduce && [0, 1].map((i) => (
             <motion.span key={i} className="absolute inset-0 rounded-full border border-violet-400/35"
-              initial={{ scale: 1, opacity: .7 }} animate={{ scale: 1.55, opacity: 0 }}
+              initial={{ scale: 1, opacity: .7 }} animate={{ scale: small ? 1.2 : 1.55, opacity: 0 }}
               transition={{ duration: 2.2, repeat: Infinity, delay: i * 1.1, ease: 'easeOut' }} />
           ))}
           {/* dashed orbit — exactly the emblem box, so it shares the dial's centre */}

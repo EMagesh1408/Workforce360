@@ -111,7 +111,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
 .input-dark:hover { border-color: rgb(167 139 250 / .5); }
 .input-dark:focus { outline: none; border-color: #a78bfa; background: rgb(255 255 255 / .09); box-shadow: 0 0 0 4px rgb(124 58 237 / .25); }
 /* iOS Safari auto-zooms inputs under 16px on focus and shifts the layout — prevent it on phones. */
-@media (max-width: 640px) { .field, .input-dark { font-size: 16px; } }
+@media (max-width: 640px) { .field, .input-dark, input, select, textarea { font-size: 16px; } }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: 10px;
