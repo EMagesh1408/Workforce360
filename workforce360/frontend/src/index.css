@@ -41,7 +41,7 @@
   --color-slate-700: #3e4262;
 }
 
-html { color-scheme: light; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+html { color-scheme: light; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 body {
   font-family: var(--font-sans); color: var(--color-ink); -webkit-font-smoothing: antialiased; overflow-x: hidden;
   /* Porcelain with barely-there aurora washes (violet top-right, cyan top-left). */
@@ -110,8 +110,9 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
 .input-dark::placeholder { color: #8b93b8; }
 .input-dark:hover { border-color: rgb(167 139 250 / .5); }
 .input-dark:focus { outline: none; border-color: #a78bfa; background: rgb(255 255 255 / .09); box-shadow: 0 0 0 4px rgb(124 58 237 / .25); }
-/* iOS Safari auto-zooms inputs under 16px on focus and shifts the layout — prevent it on phones. */
-@media (max-width: 640px) { .field, .input-dark, input, select, textarea { font-size: 16px; } }
+/* iOS Safari auto-zooms inputs under 16px on focus and shifts the layout — prevent it on phones.
+   Cover the whole mobile layout (<1024px), incl. landscape phones/tablets, not just small portraits. */
+@media (max-width: 1023px) { .field, .input-dark, input, select, textarea { font-size: 16px; } }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: 10px;

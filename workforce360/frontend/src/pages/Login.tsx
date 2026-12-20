@@ -143,9 +143,11 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
   const gid = useId();
   const words = text.split(' ');
   const bye = mode === 'bye';
-  // No zoom-in on phones — the expanding circle, emblem scale and badge pop
-  // read as the screen auto-zooming; phones get a plain fade instead.
-  const small = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches;
+  // No zoom-in on phones/tablets — the expanding circle, emblem scale, badge
+  // pop and expanding pulse rings read as the screen auto-zooming; mobile
+  // gets a plain fade instead. <1024px matches the app's phone layout, so
+  // landscape phones and tablets are covered too.
+  const small = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1023px)').matches;
   return (
     <motion.div className="fixed inset-0 z-[70] overflow-y-auto text-center text-ink"
       style={{ background: 'radial-gradient(900px 560px at 50% 18%, rgba(124,58,237,.16), transparent 60%), radial-gradient(700px 500px at 82% 92%, rgba(34,211,238,.18), transparent 55%), radial-gradient(600px 420px at 15% 85%, rgba(217,70,239,.10), transparent 55%), linear-gradient(180deg,#ffffff 0%,#f4f5fb 100%)' }}
@@ -165,9 +167,9 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
         <motion.div initial={{ opacity: 0, scale: small ? 1 : .92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: .28, duration: .65, ease: [0.22, 1, 0.36, 1] }}
           className="relative size-40 shrink-0 min-[400px]:size-44 sm:size-52" aria-hidden>
           {/* soft expanding pulse rings behind the emblem */}
-          {!reduce && [0, 1].map((i) => (
+          {!reduce && !small && [0, 1].map((i) => (
             <motion.span key={i} className="absolute inset-0 rounded-full border border-violet-400/35"
-              initial={{ scale: 1, opacity: .7 }} animate={{ scale: small ? 1.2 : 1.55, opacity: 0 }}
+              initial={{ scale: 1, opacity: .7 }} animate={{ scale: 1.55, opacity: 0 }}
               transition={{ duration: 2.2, repeat: Infinity, delay: i * 1.1, ease: 'easeOut' }} />
           ))}
           {/* dashed orbit — exactly the emblem box, so it shares the dial's centre */}
