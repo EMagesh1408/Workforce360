@@ -31,14 +31,13 @@ Edit `.env`:
 - `JWT_SECRET`: run `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and paste the result.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: your first admin (password 10+ characters, letters and numbers).
 
-Create the admin and start the API:
+Start the API:
 
 ```bash
-npm run seed          # creates the first admin (once)
 npm run dev           # API on http://localhost:4000
 ```
 
-`npm run seed` creates only your admin account. No sample people, teams, shifts or data are added; everyone uses 09:00 to 18:00, Monday to Friday, until you create shifts.
+On first start, if the database has no admin yet, the server creates one automatically from `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` (no seed command needed; `npm run seed` still works as a manual alternative). No sample people, teams, shifts or data are added; everyone uses 09:00 to 18:00, Monday to Friday, until you create shifts.
 
 Check it works: open http://localhost:4000/api/health and you should see `{"ok":true}`.
 

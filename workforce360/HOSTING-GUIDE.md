@@ -96,39 +96,36 @@ Keep the connection string handy for Step 2.
 | `COOKIE_SECURE` | Render | `true` (preset) |
 | `TRUST_PROXY` | Render | `2` (preset) |
 | `APP_TIMEZONE` | Render | `Asia/Kolkata` (preset) |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | local `.env` only (for seeding) | your first admin login |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Render + local `.env` | first admin login (auto-created on first start if no admin exists) |
 
 Generate a local JWT secret with:
 `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
 
 ---
 
-## Step 3 — Create the first admin (seed, once)
+## Step 3 — First admin (automatic on first start)
 
-The database starts empty by design. Seed creates **only** your admin account — no sample
-people/teams. Easiest way (free Render has no shell): run it from your own PC.
+The database starts empty by design. No seed command is needed: on startup, if the database
+has **no admin yet** and these env vars are set, the server creates the admin automatically
+(log line: `First admin created from environment variables: you@company.com`). Once any admin
+exists it does nothing, and passwords changed in the app are never overwritten. No sample
+people/teams are created.
 
-1. In `backend/.env` make sure these are set (values from Step 1.4 + your admin login):
+1. Set them in Render → your service → **Environment** (and in your local `backend/.env` when
+   running locally):
    ```
-   MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/workforce360?retryWrites=true&w=majority
    ADMIN_NAME=Your Name
    ADMIN_EMAIL=you@company.com
    ADMIN_PASSWORD=a-long-password1
    ```
-   (Migrating existing data? Skip the seed — run `npm run migrate` instead, see Step 1.)
-2. From your PC:
-   ```bash
-   cd backend
-   npm install
-   npm run seed
-   ```
-   Expected output: `Admin created: you@company.com`
-   
-   *(If the Render plan you are on offers a Shell, you can run the same command there
-   with `ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run seed` instead.)*
+   Password rule: 10+ characters, letters and numbers.
+2. (Migrating existing data? The migrated admin counts as existing, so nothing is created —
+   run `npm run migrate` instead, see Step 1.)
+3. Redeploy/restart the service, then sign in with that email + password.
+   Afterwards you may remove `ADMIN_PASSWORD` from Render's env vars.
+   (`npm run seed` still exists as a manual alternative if you prefer explicit control.)
 
-> Seeding is idempotent: if an admin already exists, the script does nothing and tells you.
-> The `.env` file is git-ignored — never commit real keys.
+> The `.env` file is git-ignored — never commit real keys, and never hardcode credentials in code.
 
 ---
 
