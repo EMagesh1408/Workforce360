@@ -8,8 +8,35 @@ import { Icon } from '../components/icons';
 // successful sign-in, so the sign-in page itself stays light on first paint.
 const Cinematic = lazy(() => import('../components/Cinematic').then((m) => ({ default: m.Cinematic })));
 
+/** Layered royal-blue waves behind the header. Pure decoration (aria-hidden);
+ *  each layer drifts on its own CSS clock (index.css: login-wave-*). */
+function LoginWaves() {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden sm:h-[360px]" aria-hidden>
+      {/* Wider than the container so the drift animations never expose an edge. */}
+      <svg className="absolute inset-y-0 -left-[3%] h-full w-[106%]" viewBox="0 0 1440 360" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="login-wave-main" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#2563EB" /><stop offset="55%" stopColor="#4F46E5" /><stop offset="100%" stopColor="#7C3AED" />
+          </linearGradient>
+          <linearGradient id="login-wave-soft" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity=".55" /><stop offset="60%" stopColor="#2563EB" stopOpacity=".35" /><stop offset="100%" stopColor="#7C3AED" stopOpacity=".5" />
+          </linearGradient>
+        </defs>
+        <path className="login-wave-a" fill="url(#login-wave-soft)" opacity=".55" d="M0,0 H1440 V70 C1180,150 900,40 560,105 C320,150 140,135 0,95 Z" />
+        <path className="login-wave-b" fill="#38BDF8" opacity=".22" d="M0,0 H1440 V45 C1200,120 920,18 600,78 C350,122 150,108 0,68 Z" />
+        <path className="login-wave-c" fill="url(#login-wave-main)" d="M0,0 H1440 V118 C1100,205 780,92 450,152 C230,190 110,172 0,138 Z" />
+      </svg>
+    </div>
+  );
+}
+
 export default function Login() {
   const { setUser } = useAuth();
+  // Brief royal-blue splash on arrival (CSS morph into the header wordmark);
+  // removed from the DOM once it has faded so it never intercepts clicks.
+  const [splash, setSplash] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setSplash(false), 1500); return () => clearTimeout(t); }, []);
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [caps, setCaps] = useState(false);
@@ -43,21 +70,27 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-[100svh] flex-col bg-[#FCFCFD] text-ink">
-      <header className="flex items-center justify-between gap-3 px-5 py-4 sm:px-8 sm:py-5">
-        <span className="flex items-center gap-2.5">
-          <span className="group relative grid size-9 overflow-hidden place-items-center rounded-[11px] bg-gradient-to-br from-violet-600 to-indigo-600 font-display text-base font-bold text-white shadow-md shadow-violet-600/25">W<span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]" aria-hidden /></span>
-          <span className="font-display text-lg font-semibold tracking-tight">Workforce<span className="text-brass-dark">360</span></span>
+    <div className="relative flex min-h-[100svh] flex-col overflow-x-clip bg-[#F4F6FD] text-ink">
+      <LoginWaves />
+      {splash && (
+        <div className="login-splash fixed inset-0 z-50 grid place-items-center bg-[#2563EB]" aria-hidden>
+          <div className="login-splash-logo flex items-center gap-3.5">
+            <span className="grid size-16 place-items-center rounded-[20px] bg-white font-display text-3xl font-bold text-[#2563EB] shadow-xl shadow-blue-900/30">W</span>
+            <span className="font-display text-[2rem] font-semibold tracking-tight text-white">Workforce<span className="text-sky-200">360</span></span>
+          </div>
+        </div>
+      )}
+      <header className="relative z-10 flex items-center justify-between gap-3 px-5 py-4 sm:px-8 sm:py-5">
+        <span className="login-logo-in flex items-center gap-2.5">
+          <span className="group relative grid size-9 overflow-hidden place-items-center rounded-[11px] bg-gradient-to-br from-violet-600 to-indigo-600 font-display text-base font-bold text-white shadow-md shadow-violet-600/25 ring-1 ring-white/40">W<span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]" aria-hidden /></span>
+          <span className="font-display text-lg font-semibold tracking-tight text-white">Workforce<span className="text-sky-200">360</span></span>
         </span>
       </header>
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-6 pt-2">
-        <div className="page-in relative w-full max-w-[400px]">
-          <div className="orb-a pointer-events-none absolute left-1/2 top-[42%] size-[420px] rounded-full opacity-70 blur-3xl" style={{ marginLeft: -210, marginTop: -210, background: 'radial-gradient(circle, rgba(139,92,246,.35), rgba(34,211,238,.18) 55%, transparent 70%)' }} aria-hidden />
-          <div className="card-glow relative overflow-hidden rounded-[21px] p-[1.5px]">
-            <span className="beam-spin absolute left-1/2 top-1/2 size-[640px]" style={{ marginLeft: -320, marginTop: -320, background: 'conic-gradient(from 0deg, transparent 0deg, #8b5cf6 55deg, #6366f1 115deg, transparent 175deg, transparent 360deg)' }} aria-hidden />
-            <form onSubmit={submit} className="relative rounded-[20px] bg-white p-6 sm:p-8">
-            <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400" aria-hidden />
+        <div className="relative w-full max-w-[400px]">
+          <div className="login-card-in login-card relative overflow-hidden">
+            <form onSubmit={submit} className="relative p-6 sm:p-8">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h1 className="font-display text-[1.65rem] font-semibold leading-tight text-ink">Welcome back</h1>
@@ -70,15 +103,15 @@ export default function Login() {
 
             <div className="mt-6 space-y-4">
               <label className="block text-[13px] font-semibold text-slate-700"><span className="mb-1.5 block">Work email</span>
-                <span className="relative block">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="mail" size={16} /></span>
-                  <input ref={emailRef} className="field !pl-11 !py-3 !rounded-xl" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
+                <span className="login-field-wrap relative block">
+                  <span className="login-field-icon pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="mail" size={16} /></span>
+                  <input ref={emailRef} className="field login-field !pl-11 !py-3 !rounded-xl" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
                 </span></label>
 
               <label className="block text-[13px] font-semibold text-slate-700"><span className="mb-1.5 block">Password</span>
-                <span className="relative block">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="key" size={16} /></span>
-                  <input className="field !pl-11 !pr-11 !py-3 !rounded-xl" type={showPw ? 'text' : 'password'} autoComplete="current-password" required value={password}
+                <span className="login-field-wrap relative block">
+                  <span className="login-field-icon pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="key" size={16} /></span>
+                  <input className="field login-field !pl-11 !pr-11 !py-3 !rounded-xl" type={showPw ? 'text' : 'password'} autoComplete="current-password" required value={password}
                     onChange={(e) => setPassword(e.target.value)} placeholder="Your password" aria-describedby={caps ? 'caps-warn' : undefined}
                     onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState?.('CapsLock') ?? false)}
                     onKeyUp={(e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState?.('CapsLock') ?? false)}
@@ -100,7 +133,7 @@ export default function Login() {
 
               <ErrorNote message={error} />
 
-              <button className="btn btn-brass group relative w-full overflow-hidden !rounded-xl !py-3.5 !text-[15px] shadow-lg shadow-violet-600/20" disabled={busy}>
+              <button className="btn login-btn group relative w-full overflow-hidden !rounded-xl !py-3.5 !text-[15px]" disabled={busy}>
                 {busy
                   ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />Signing in…</>
                   : <><span>Sign in to Workforce360</span><Icon name="back" size={17} className="rotate-180 transition-transform group-hover:translate-x-1" /></>}
@@ -125,7 +158,7 @@ export default function Login() {
             </form>
           </div>
 
-          <p className="mt-4 text-center text-xs leading-relaxed text-slate-500">
+          <p className="login-reveal mt-4 text-center text-xs leading-relaxed text-slate-500" style={{ animationDelay: '1.15s' }}>
             Accounts are created by your admin or team head.
           </p>
         </div>
