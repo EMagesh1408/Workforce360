@@ -12,7 +12,7 @@ type Sort = 'name' | 'rate' | 'size';
 export default function Teams() {
   const [teams, setTeams] = useState<Team[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [f, setF] = useState<Filter>('all'); const [sort, setSort] = useState<Sort>('name');
-  useEffect(() => { const go = () => api('/dashboard').then((d) => setTeams(list<Team>(d.overview?.teams))).catch((e) => setErr(e.message)); go(); const t = setInterval(go, 60000); return () => clearInterval(t); }, []);
+  useEffect(() => { const go = () => api('/dashboard', { cacheTtl: 30000 }).then((d) => setTeams(list<Team>(d.overview?.teams))).catch((e) => setErr(e.message)); go(); const t = setInterval(() => { if (!document.hidden) go(); }, 60000); return () => clearInterval(t); }, []);
 
   const counts = useMemo(() => ({
     nohead: teams?.filter((t) => !t.head).length ?? 0,

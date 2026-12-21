@@ -16,10 +16,10 @@ export default function TeamDetail() {
   const [missing, setMissing] = useState(false); const [err, setErr] = useState('');
   useEffect(() => {
     const go = () => {
-      api('/dashboard').then((d) => { const t = list<Team>(d.overview?.teams).find((x) => x.id === id); setTeam(t ?? null); setMissing(!t); }).catch((e) => setErr(e.message));
+      api('/dashboard', { cacheTtl: 30000 }).then((d) => { const t = list<Team>(d.overview?.teams).find((x) => x.id === id); setTeam(t ?? null); setMissing(!t); }).catch((e) => setErr(e.message));
       api<{ teams: { _id: string; people: Member[] }[] }>('/teams').then((r) => setMembers(list<{ _id: string; people: Member[] }>(r.teams).find((t) => t._id === id)?.people ?? [])).catch(() => {});
     };
-    go(); const t = setInterval(go, 60000); return () => clearInterval(t);
+    go(); const t = setInterval(() => { if (!document.hidden) go(); }, 60000); return () => clearInterval(t);
   }, [id]);
 
   if (missing) return <Card className="text-center !py-12"><h1 className="text-xl font-semibold">That team does not exist</h1><p className="text-sm text-slate mt-1 mb-4">It may have been deleted.</p><Link to="/teams" className="btn btn-primary">Back to teams</Link></Card>;

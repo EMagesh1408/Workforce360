@@ -24,6 +24,7 @@ dashboardRouter.get('/', async (req, res) => {
     leaveList({ userId: req.user.id, statuses: ['approved'], from: `${date.slice(0, 4)}-01-01` }),
     leaveCount(req.user.id, 'pending'),
   ]);
+  const mineByDate = new Map(mine.map((r) => [r.date, r]));
   const leaveTaken: Record<string, number> = {};
   myLeaves.forEach((l) => (leaveTaken[l.type] = (leaveTaken[l.type] ?? 0) + Number(l.days)));
   const personal = {
@@ -33,7 +34,7 @@ dashboardRouter.get('/', async (req, res) => {
     monthLate: mine.filter((r) => r.date >= monthStart && r.late_minutes > 0).length,
     monthOvertime: sumBy(mine.filter((r) => r.date >= monthStart), (r) => r.overtime_minutes),
     pendingLeaves,
-    last7: datesBetween(addDays(date, -6), date).map((d) => ({ date: d, minutes: mine.find((r) => r.date === d)?.worked_minutes ?? 0 })),
+    last7: datesBetween(addDays(date, -6), date).map((d) => ({ date: d, minutes: mineByDate.get(d)?.worked_minutes ?? 0 })),
     leaveTaken,
   };
   if (req.user.role === 'employee') return void res.json({ personal, overview: null });
@@ -62,11 +63,32 @@ dashboardRouter.get('/', async (req, res) => {
     workList({ userIds: ids, date, assignedOnly: true }),
   ]);
   const approved = leaves.filter((l) => l.status === 'approved');
-  const onLeaveOn = (uid: string, d: string) => approved.some((l) => l.user_id === uid && l.from_date <= d && l.to_date >= d && !l.half_day);
+  // Index once, look up O(1): the loops below ask these per person per day,
+  // so scanning `records`/`approved` each time made this endpoint quadratic.
+  const approvedByUser = new Map<string, typeof approved>();
+  approved.forEach((l) => {
+    const rows = approvedByUser.get(l.user_id) ?? [];
+    rows.push(l);
+    approvedByUser.set(l.user_id, rows);
+  });
+  const onLeaveOn = (uid: string, d: string) => (approvedByUser.get(uid) ?? []).some((l) => l.from_date <= d && l.to_date >= d && !l.half_day);
   const worked = (r: { status: string }) => r.status !== 'absent';
+  const recByUserDate = new Map(records.map((r) => [`${r.user_id}|${r.date}`, r]));
+  const workedCountByDate = new Map<string, number>();
+  records.forEach((r) => { if (worked(r)) workedCountByDate.set(r.date, (workedCountByDate.get(r.date) ?? 0) + 1); });
+  const personById = new Map(people.map((p) => [p.id, p]));
+  const membersByTeam = new Map<string, AppUser[]>();
+  people.forEach((p) => {
+    if (!p.team) return;
+    const rows = membersByTeam.get(p.team) ?? [];
+    rows.push(p);
+    membersByTeam.set(p.team, rows);
+  });
+  const pendingByUser = new Map<string, number>();
+  leaves.filter((l) => l.status === 'pending').forEach((l) => pendingByUser.set(l.user_id, (pendingByUser.get(l.user_id) ?? 0) + 1));
 
   const todayStatus = (u: AppUser) => {
-    const rec = records.find((r) => r.date === date && r.user_id === u.id);
+    const rec = recByUserDate.get(`${u.id}|${date}`);
     if (rec) return rec.status === 'absent' ? 'absent' : rec.status;
     return onLeaveOn(u.id, date) ? 'leave' : 'not_in';
   };
@@ -77,6 +99,7 @@ dashboardRouter.get('/', async (req, res) => {
   );
 
   const statuses = people.map((u) => ({ u, status: todayStatus(u) }));
+  const statusByUser = new Map(statuses.map((s) => [s.u.id, s.status]));
   const count = (list: typeof statuses, f: (s: string) => boolean) => list.filter((x) => f(x.status)).length;
   const isIn = (s: string) => ['present', 'late', 'half_day'].includes(s);
 
@@ -88,22 +111,33 @@ dashboardRouter.get('/', async (req, res) => {
       for (const d of datesBetween(since > u.joinDate ? since : u.joinDate, addDays(date, -1))) {
         if (!isWorkingDay(d, shift) || onLeaveOn(u.id, d)) continue;
         expected++;
-        const rec = records.find((r) => r.date === d && r.user_id === u.id && worked(r));
-        if (rec) { attended++; minutes += rec.worked_minutes; }
+        const rec = recByUserDate.get(`${u.id}|${d}`);
+        if (rec && worked(rec)) { attended++; minutes += rec.worked_minutes; }
       }
     }
     return { rate: pct(attended, expected), avgMinutes: attended ? Math.round(minutes / attended) : 0 };
   };
 
+  // Tail queries in one parallel batch instead of three sequential rounds:
+  // heads not already among `people`, missed check-outs + notices (admin),
+  // and this head's unacknowledged notices (team head). Each costs an Atlas
+  // round trip, so batching them saves ~2 serial waits per dashboard load.
   const headIds = [...new Set(teams.map((t) => t.head_id).filter((x): x is string => Boolean(x)))];
-  const headUsers = headIds.length ? await listUsers({ ids: headIds }) : [];
-  const headName = new Map(headUsers.map((h) => [h.id, h.name]));
+  const missingHeads = headIds.filter((id) => !personById.has(id));
+  const [headUsers, missedCheckouts, adminNotices, myNotices] = await Promise.all([
+    missingHeads.length ? listUsers({ ids: missingHeads }) : [],
+    admin ? attCountMissedCheckouts(ids, addDays(date, -14), date) : 0,
+    admin ? allNotices() : [],
+    admin ? [] : noticesForRecipient(req.user.id),
+  ]);
+  const headName = new Map<string, string>(headUsers.map((h) => [h.id, h.name]));
+  people.forEach((p) => { if (!headName.has(p.id)) headName.set(p.id, p.name); });
 
   const teamCards = teams.map((t) => {
-    const members = people.filter((p) => p.team === t.id);
-    const st = statuses.filter((x) => members.some((m) => m.id === x.u.id));
-    const head = t.head_id ? { id: t.head_id, name: headName.get(t.head_id) ?? people.find((p) => p.id === t.head_id)?.name ?? '' } : null;
-    const headStatus = head ? (statuses.find((x) => x.u.id === head.id)?.status ?? 'not_in') : 'none';
+    const members = membersByTeam.get(t.id) ?? [];
+    const st = members.map((u) => ({ u, status: statusByUser.get(u.id) ?? 'not_in' }));
+    const head = t.head_id ? { id: t.head_id, name: headName.get(t.head_id) ?? '' } : null;
+    const headStatus = head ? (statusByUser.get(head.id) ?? 'not_in') : 'none';
     const r = rate30(members);
     const working = members.filter((m) => isWorkingDay(date, shiftOf(m))).length;
     return {
@@ -113,7 +147,7 @@ dashboardRouter.get('/', async (req, res) => {
       onLeave: count(st, (s) => s === 'leave'), absent: count(st, (s) => s === 'absent'), notIn: count(st, (s) => s === 'not_in'),
       todayRate: pct(count(st, isIn), Math.max(0, working - count(st, (s) => s === 'leave'))),
       rate30: r.rate, avgMinutes: r.avgMinutes,
-      pendingLeaves: leaves.filter((l) => l.status === 'pending' && members.some((m) => m.id === l.user_id)).length,
+      pendingLeaves: members.reduce((n, m) => n + (pendingByUser.get(m.id) ?? 0), 0),
       // Cover is needed when the head is on leave, absent, missing, or still not in well after the day started.
       coverNeeded: members.length > 0 && (!head || ['leave', 'absent'].includes(headStatus) || (headStatus === 'not_in' && isWorkingDay(date, DEFAULT_SHIFT) && now().hour >= 11)),
     };
@@ -123,7 +157,7 @@ dashboardRouter.get('/', async (req, res) => {
   const onLeaveCount = count(statuses, (s) => s === 'leave');
   const trend = datesBetween(addDays(date, -13), date).map((d) => {
     const expectedUsers = people.filter((p) => p.joinDate <= d && isWorkingDay(d, shiftOf(p)) && !onLeaveOn(p.id, d));
-    const present = records.filter((r) => r.date === d && worked(r)).length;
+    const present = workedCountByDate.get(d) ?? 0;
     return { date: d, present, expected: expectedUsers.length, rate: pct(present, expectedUsers.length) };
   });
 
@@ -133,7 +167,6 @@ dashboardRouter.get('/', async (req, res) => {
     const cur = lateBy.get(String(r.user_id)) ?? { count: 0, minutes: 0 };
     lateBy.set(String(r.user_id), { count: cur.count + 1, minutes: cur.minutes + r.late_minutes });
   });
-  const personById = new Map(people.map((p) => [p.id, p]));
   const topLate = [...lateBy.entries()]
     .map(([id, v]) => ({ name: personById.get(id)?.name ?? '', team: personById.get(id)?.team ? teamName.get(personById.get(id)!.team!) ?? '' : '', ...v }))
     .sort((a, b) => b.count - a.count || b.minutes - a.minutes).slice(0, 5);
@@ -159,17 +192,21 @@ dashboardRouter.get('/', async (req, res) => {
     const stale = awaitingHeads.filter((l) => l.created_at && Date.now() - new Date(l.created_at).getTime() > 2 * 86400000);
     if (stale.length) alerts.push({ level: 'warn', title: `${stale.length} leave request${stale.length > 1 ? 's' : ''} waiting over 2 days`, detail: 'Remind the team heads to decide them.', link: '/leaves' });
     if (mineToDecide.length) alerts.push({ level: 'info', title: `${mineToDecide.length} team head leave request${mineToDecide.length > 1 ? 's' : ''} for you`, detail: 'Only admins can decide these.', link: '/leaves' });
-    const [open, notices] = await Promise.all([attCountMissedCheckouts(ids, addDays(date, -14), date), allNotices()]);
+    const open = missedCheckouts;
+    const notices = adminNotices;
     if (open) alerts.push({ level: 'warn', title: `${open} missed check-out${open > 1 ? 's' : ''}`, detail: 'These days have no check-out time.', link: '/attendance' });
     if (now().hour >= 11) teamCards.filter((t) => t.members > 1 && t.todayRate !== null && t.todayRate < 60).forEach((t) => alerts.push({ level: 'warn', title: `${t.name}: only ${t.todayRate}% in today`, detail: `${t.present} of ${t.members} are at work.`, link: `/attendance?team=${t.id}` }));
     const waiting = notices.filter((n) => (!n.expires_at || n.expires_at >= date) && n.acknowledged_by.length < n.recipients.length);
     if (waiting.length) alerts.push({ level: 'info', title: `${waiting.length} notice${waiting.length > 1 ? 's' : ''} not yet acknowledged`, detail: 'Some team heads have not confirmed they read them.', link: '/' });
   }
 
-  const unacked = admin ? [] : (await noticesForRecipient(req.user.id))
+  const unacked = admin ? [] : myNotices
     .filter((n) => !n.acknowledged_by.includes(req.user.id) && (!n.expires_at || n.expires_at >= date));
-  const creators = unacked.length ? await listUsers({ ids: [...new Set(unacked.map((n) => n.created_by))] }) : [];
-  const creatorName = new Map(creators.map((u) => [u.id, u.name]));
+  // Notice creators are usually admins (not in `people`); fetch only the missing names.
+  const missingCreators = [...new Set(unacked.map((n) => n.created_by))].filter((id) => !personById.has(id));
+  const creators = missingCreators.length ? await listUsers({ ids: missingCreators }) : [];
+  const creatorName = new Map<string, string>(creators.map((u) => [u.id, u.name]));
+  people.forEach((p) => { if (!creatorName.has(p.id)) creatorName.set(p.id, p.name); });
 
   res.json({
     personal,
@@ -188,7 +225,7 @@ dashboardRouter.get('/', async (req, res) => {
       trend, leaveMix: Object.entries(mix).map(([type, days]) => ({ type, days })),
       topLate, upcomingLeaves, teams: teamCards, alerts,
       roster: admin ? null : statuses.map(({ u, status }) => {
-        const rec = records.find((r) => r.date === date && r.user_id === u.id);
+        const rec = recByUserDate.get(`${u.id}|${date}`);
         return { id: u.id, name: u.name, isHead: u.role === 'team_head', status, checkIn: rec?.check_in ?? null, checkOut: rec?.check_out ?? null };
       }).sort((a, b) => a.name.localeCompare(b.name)),
       notices: unacked.map((n) => ({ _id: n.id, title: n.title, message: n.message, priority: n.priority, from: creatorName.get(n.created_by) })),

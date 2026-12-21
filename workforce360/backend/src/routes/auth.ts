@@ -27,8 +27,7 @@ const loginLimiter = rateLimit({
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 12);
 
 async function profile(user: AppUser) {
-  const team = await headedTeam(user);
-  const shift = await shiftFor(user);
+  const [team, shift] = await Promise.all([headedTeam(user), shiftFor(user)]);
   return {
     id: user.id,
     name: user.name,

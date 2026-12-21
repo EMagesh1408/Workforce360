@@ -79,7 +79,12 @@ app.use('/api', () => {
 // In production the API also serves the built frontend.
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
 if (existsSync(dist)) {
-  app.use(express.static(dist));
+  app.use(express.static(dist, {
+    setHeaders: (res, p) => {
+      if (p.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+      else if (p.split(path.sep).includes('assets')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  }));
   app.get('/{*splat}', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 

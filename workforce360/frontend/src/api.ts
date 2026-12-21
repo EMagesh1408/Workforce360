@@ -1,6 +1,14 @@
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+// GET responses are de-duplicated while in flight (React StrictMode and
+// overlapping polls otherwise fire the same request twice), and callers may
+// cache a GET briefly (e.g. /dashboard, which Login prefetches and several
+// pages read). Any mutation clears the cache, so data never stays stale
+// after a write.
+const inflight = new Map<string, Promise<any>>();
+const cache = new Map<string, { at: number; ttl: number; val: any }>();
+
+async function request<T>(path: string, opts: { method?: string; body?: unknown }): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -17,6 +25,42 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   // A healthy reply is always JSON. Anything else means the API address is wrong or the server is starting up.
   if (data === null || typeof data !== 'object') throw new ApiError(502, 'The server sent an unexpected reply. Please try again in a moment.');
   return data as T;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; cacheTtl?: number } = {}): Promise<T> {
+  const method = opts.method ?? 'GET';
+  if (method !== 'GET') {
+    cache.clear();
+    return request<T>(path, opts);
+  }
+  const hit = cache.get(path);
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.val as T;
+  const pending = inflight.get(path);
+  if (pending) return pending;
+  const p = (async () => {
+    try {
+      return await request<T>(path, opts);
+    } catch (e) {
+      // The free backend sleeps and wakes over ~30s; a GET that fails while it
+      // wakes (network drop or proxy 502/503/504) usually succeeds on retry,
+      // by which time the server is awake. Retrying once also stops a
+      // transient wake-up failure from bouncing a signed-in user to Login.
+      if (e instanceof ApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)) {
+        await sleep(2000);
+        return request<T>(path, opts);
+      }
+      throw e;
+    }
+  })()
+    .then((v) => {
+      if (opts.cacheTtl) cache.set(path, { at: Date.now(), ttl: opts.cacheTtl, val: v });
+      return v;
+    })
+    .finally(() => inflight.delete(path));
+  inflight.set(path, p);
+  return p;
 }
 
 /** Treats a missing or malformed list from the server as empty, so a page never crashes on it. */

@@ -1,0 +1,26 @@
+# Render Blueprint for the API, at the REPO ROOT (this is where Render looks).
+# The app lives in the workforce360/ subfolder of this repository, so rootDir
+# points there. (workforce360/render.yaml is the same config for the layout
+# where the workforce360 folder contents are the repo root — see HOSTING-GUIDE.)
+services:
+  - type: web
+    name: workforce360-api
+    runtime: node
+    rootDir: workforce360/backend
+    plan: free            # use "starter" for an always-on server (no slow cold starts)
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "2"
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: MONGODB_URI
+        sync: false       # MongoDB Atlas connection string (server only)

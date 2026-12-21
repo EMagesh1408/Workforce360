@@ -14,6 +14,11 @@ import { instructionApi, notificationApi } from '../dto.js';
 export const notificationsRouter = Router();
 
 notificationsRouter.get('/', async (req, res) => {
+  // ?counts=1 is the 20-second poll: counts only, no 100-row list fetch.
+  // The full list is loaded when the panel opens or the count changes.
+  if (req.query.counts !== undefined) {
+    return void res.json(await notificationCounts(req.user.id));
+  }
   const [notifications, counts] = await Promise.all([
     notificationsForUser(req.user.id),
     notificationCounts(req.user.id),

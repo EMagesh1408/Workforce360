@@ -8,9 +8,9 @@ import Employee from '../dashboard/Employee';
 export default function Dashboard() {
   const { user } = useAuth();
   const [d, setD] = useState<any>(); const [err, setErr] = useState('');
-  const load = useCallback(() => { api('/dashboard').then(setD).catch((e) => setErr(e.message)); }, []);
+  const load = useCallback(() => { api('/dashboard', { cacheTtl: 30000 }).then(setD).catch((e) => setErr(e.message)); }, []);
   useEffect(load, [load]);
-  useEffect(() => { const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) load(); }, 60000); return () => clearInterval(t); }, [load]);
   if (err) return <p role="alert" className="text-coral">{err}</p>;
   if (!d) return (
     <div role="status" aria-label="Loading your dashboard">

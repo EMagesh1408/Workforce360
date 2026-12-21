@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
 import { api, roleLabel } from '../api';
 import { useAuth } from '../auth';
-import { Cinematic } from '../pages/Login';
 import { Icon } from './icons';
+
+// Sign-out cinematic (and framer-motion) loads on demand, not with the shell.
+const Cinematic = lazy(() => import('./Cinematic').then((m) => ({ default: m.Cinematic })));
 import { Footer } from './Footer';
 import { Avatar, Badge } from './ui';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -28,7 +29,7 @@ export default function Layout() {
   const [unread, setUnread] = useState(0);
   const [unseen, setUnseen] = useState(0);
   const [snoozeUntil, setSnoozeUntil] = useState(0);
-  const [, tick] = useState(0);
+  const unseenRef = useRef(0);
   const [installEvt, setInstallEvt] = useState<any>(null);
   useEffect(() => {
     const handler = (e: any) => { e.preventDefault(); setInstallEvt(e); };
@@ -36,17 +37,35 @@ export default function Layout() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  const load = useCallback(() => api<{ notifications: Note[]; unread: number; unseen: number }>('/notifications').then((r) => { setNotes(r.notifications); setUnread(r.unread); setUnseen(r.unseen); }).catch(() => {}), []);
+  const load = useCallback(() => api<{ notifications: Note[]; unread: number; unseen: number }>('/notifications').then((r) => { unseenRef.current = r.unseen; setNotes(r.notifications); setUnread(r.unread); setUnseen(r.unseen); }).catch(() => {}), []);
+  // The 20s poll asks for counts only (one light aggregation server-side);
+  // the full list is fetched on open, and in the background when a new
+  // unseen notification arrives so the panel is ready. Hidden tabs don't
+  // poll at all — they only burned data/battery and kept Render busy.
+  const pollCounts = useCallback(() => {
+    if (document.hidden) return;
+    api<{ unread: number; unseen: number }>('/notifications?counts=1').then((r) => {
+      setUnread(r.unread); setUnseen(r.unseen);
+      if (r.unseen > unseenRef.current) load();
+      unseenRef.current = r.unseen;
+    }).catch(() => {});
+  }, [load]);
   useEffect(() => { window.scrollTo(0, 0); }, []); // start aligned at the top when arriving via the login animation
-  useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 10000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(pollCounts, 20000);
+    const onVisible = () => { if (!document.hidden) pollCounts(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible); };
+  }, [load, pollCounts]);
   useEffect(() => { setOpen(false); setMore(false); setMenu(false); }, [pathname]);
   useEffect(() => { document.title = unseen > 0 ? `(${unseen}) Workforce360` : 'Workforce360'; }, [unseen]);
 
   /** Opening the list counts as seeing it: the dashboard reminder banner stops. */
   async function togglePanel() {
     const next = !open; setOpen(next); setMore(false);
-    if (next && unseen > 0) { setUnseen(0); await api('/notifications/seen', { method: 'POST' }).catch(() => {}); load(); }
+    if (next) await load(); // fresh list each time the panel opens
+    if (next && unseen > 0) { setUnseen(0); unseenRef.current = 0; await api('/notifications/seen', { method: 'POST' }).catch(() => {}); load(); }
   }
   async function installApp() {
     const ev = installEvt as { prompt: () => void; userChoice: Promise<{ outcome: string }> } | null;
@@ -202,7 +221,7 @@ export default function Layout() {
         {items.filter((i) => i.main).map((i) => <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => tab({ isActive: isActive && !more })}><Icon name={i.icon} size={21} /><span className="truncate max-w-full px-0.5">{i.to === '/' ? 'Home' : i.label}</span></NavLink>)}
         <button className={tab({ isActive: more || moreActive })} aria-expanded={more} onClick={() => { setMore(!more); setOpen(false); }}><Icon name="menu" size={21} />More</button>
       </nav>
-      <AnimatePresence>{leaving && <Cinematic mode="bye" text={`See you tomorrow, ${(user.name || '').split(' ')[0] || 'there'}`} sub="Signing you out securely" />}</AnimatePresence>
+      {leaving && <Suspense fallback={null}><Cinematic mode="bye" text={`See you tomorrow, ${(user.name || '').split(' ')[0] || 'there'}`} sub="Signing you out securely" /></Suspense>}
     </div>
   );
 }

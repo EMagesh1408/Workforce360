@@ -5,10 +5,12 @@ import type { Me } from './api';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
-import Dashboard from './pages/Dashboard';
 import { Splash } from './components/Splash';
 
-// Secondary pages load on demand, so the sign-in → dashboard path stays light.
+// The dashboard (admin/head/employee views, dial, register) and secondary
+// pages load on demand, so the sign-in page — everyone's first paint —
+// doesn't carry them. The service worker caches the chunk after first use.
+const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Leaves = lazy(() => import('./pages/Leaves'));
 const People = lazy(() => import('./pages/People'));

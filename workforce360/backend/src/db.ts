@@ -27,7 +27,9 @@ export function connectDB(): Promise<typeof mongoose> {
   }
   if (mongoose.connection.readyState === 1) return Promise.resolve(mongoose);
   connectPromise ??= mongoose
-    .connect(mongodbUri, { maxPoolSize: 10, minPoolSize: 0, serverSelectionTimeoutMS: 5000 })
+    // family: 4 — force IPv4. On some hosts IPv6 lookups for Atlas SRV hosts
+    // time out first and add seconds to the first query after a cold start.
+    .connect(mongodbUri, { maxPoolSize: 10, minPoolSize: 0, serverSelectionTimeoutMS: 5000, family: 4 })
     .then((m) => {
       console.log('Workforce360 connected to MongoDB.');
       return m;
@@ -399,12 +401,14 @@ export async function notificationsForUser(userId: string): Promise<Notification
   ));
 }
 export async function notificationCounts(userId: string): Promise<{ unread: number; unseen: number }> {
+  // One aggregation pass instead of two count queries: this runs every 20s
+  // per open tab, so it is the hottest read in the app.
   return run(async () => {
-    const [unread, unseen] = await Promise.all([
-      Notification.countDocuments({ user_id: userId, read: false }),
-      Notification.countDocuments({ user_id: userId, seen: false, read: false }),
+    const [row] = await Notification.aggregate([
+      { $match: { user_id: userId, read: false } },
+      { $group: { _id: null, unread: { $sum: 1 }, unseen: { $sum: { $cond: ['$seen', 0, 1] } } } },
     ]);
-    return { unread, unseen };
+    return { unread: row?.unread ?? 0, unseen: row?.unseen ?? 0 };
   });
 }
 export async function notificationsUpdate(userId: string, filter: { seenFalse?: boolean; readFalseOrSeenFalse?: boolean }, patch: Record<string, unknown>): Promise<void> {

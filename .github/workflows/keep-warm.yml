@@ -3,6 +3,12 @@
 # resets that timer. GitHub may delay scheduled runs a little under load, so an
 # occasional cold start is still possible — for zero cold starts, upgrade Render
 # to the Starter plan or add an UptimeRobot monitor (see HOSTING-GUIDE.md).
+#
+# NOTE (measured Dec 2026): GitHub's scheduler is best-effort — runs have been
+# observed landing hours apart despite the */5 cron, which is why users still
+# hit cold starts. The retries below at least make each ping wait out a wake-up
+# instead of giving up on the first slow response. For a guaranteed-5-minute
+# ping, use UptimeRobot (free) against the same /api/health URL.
 name: Keep backend awake
 
 on:
@@ -13,6 +19,7 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Ping Render health endpoint
-        run: curl -fsS --max-time 120 https://workforce360-qv0j.onrender.com/api/health || true
+        run: curl -fsS --max-time 120 --retry 3 --retry-delay 20 --retry-all-errors https://workforce360-qv0j.onrender.com/api/health || true
