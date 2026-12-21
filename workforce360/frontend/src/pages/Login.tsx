@@ -17,14 +17,18 @@ function LoginWaves() {
       <svg className="absolute inset-y-0 -left-[3%] h-full w-[106%]" viewBox="0 0 1440 360" preserveAspectRatio="none">
         <defs>
           <linearGradient id="login-wave-main" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#2563EB" /><stop offset="55%" stopColor="#4F46E5" /><stop offset="100%" stopColor="#7C3AED" />
+            <stop offset="0%" stopColor="#0A1045" /><stop offset="34%" stopColor="#2563EB" /><stop offset="68%" stopColor="#6366F1" /><stop offset="100%" stopColor="#8B5CF6" />
           </linearGradient>
           <linearGradient id="login-wave-soft" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#38BDF8" stopOpacity=".55" /><stop offset="60%" stopColor="#2563EB" stopOpacity=".35" /><stop offset="100%" stopColor="#7C3AED" stopOpacity=".5" />
           </linearGradient>
+          <linearGradient id="login-wave-neon" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#E879F9" stopOpacity=".5" /><stop offset="55%" stopColor="#8B5CF6" stopOpacity=".4" /><stop offset="100%" stopColor="#38BDF8" stopOpacity=".45" />
+          </linearGradient>
         </defs>
         <path className="login-wave-a" fill="url(#login-wave-soft)" opacity=".55" d="M0,0 H1440 V70 C1180,150 900,40 560,105 C320,150 140,135 0,95 Z" />
         <path className="login-wave-b" fill="#38BDF8" opacity=".22" d="M0,0 H1440 V45 C1200,120 920,18 600,78 C350,122 150,108 0,68 Z" />
+        <path className="login-wave-d" fill="url(#login-wave-neon)" opacity=".5" d="M0,0 H1440 V92 C1120,175 820,70 480,128 C260,165 130,152 0,118 Z" />
         <path className="login-wave-c" fill="url(#login-wave-main)" d="M0,0 H1440 V118 C1100,205 780,92 450,152 C230,190 110,172 0,138 Z" />
       </svg>
     </div>
@@ -64,7 +68,7 @@ export default function Login() {
       if (remember) localStorage.setItem('wf_email', email.trim()); else localStorage.removeItem('wf_email');
       setEntering(user);
       void api('/dashboard', { cacheTtl: 30000 }).catch(() => {}); // prefetch (cached) while the welcome animation plays
-      setTimeout(() => setUser(user), 2200); // let the entry cinematic finish
+      setTimeout(() => setUser(user), 2900); // let the 2.9s check -> vortex -> emblem sequence finish
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Could not reach the server. Please try again in a moment.'); setBusy(false); }
     finally { clearTimeout(wake); setSlow(false); }
   }

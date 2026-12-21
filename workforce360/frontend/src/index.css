@@ -222,6 +222,7 @@ table.t tbody tr.click { cursor: pointer; }
 .login-wave-a { animation: login-wave-a 11s ease-in-out infinite alternate; }
 .login-wave-b { animation: login-wave-b 8s ease-in-out infinite alternate; }
 .login-wave-c { animation: login-wave-a 14s ease-in-out infinite alternate-reverse; }
+.login-wave-d { animation: login-wave-b 10s ease-in-out infinite alternate-reverse; }
 
 /* Card entrance, timed to land as the splash exits. */
 @keyframes login-card-in {
@@ -272,5 +273,5 @@ table.t tbody tr.click { cursor: pointer; }
   /* Login intro must not leave the card/logo waiting on delays. */
   .login-splash { opacity: 0; pointer-events: none; }
   .login-splash-logo, .login-logo-in, .login-card-in, .login-reveal { animation-delay: 0s !important; }
-  .login-wave-a, .login-wave-b, .login-wave-c { animation: none !important; }
+  .login-wave-a, .login-wave-b, .login-wave-c, .login-wave-d { animation: none !important; }
 }
