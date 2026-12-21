@@ -207,7 +207,7 @@ table.t tbody tr.click { cursor: pointer; }
 .login-splash { animation: login-splash 1.35s cubic-bezier(.22,1,.36,1) both; }
 @keyframes login-splash-logo {
   0%, 40% { transform: translate(0,0) scale(1); opacity: 1; }
-  100% { transform: translateY(calc(-50vh + 52px)) scale(.5); opacity: 0; }
+  100% { transform: translateY(calc(-50vh + 50px)) scale(.62); opacity: 0; }
 }
 .login-splash-logo { animation: login-splash-logo 1.35s cubic-bezier(.22,1,.36,1) both; will-change: transform, opacity; }
 @keyframes login-logo-in {
@@ -240,6 +240,10 @@ table.t tbody tr.click { cursor: pointer; }
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
   box-shadow: 0 24px 60px -15px rgb(15 23 42 / .22), 0 10px 28px -12px rgb(37 99 235 / .18), 0 2px 6px rgb(11 10 36 / .06);
 }
+
+/* Sans heading on the login card (the global h1 rule above forces the serif
+   display face; this unlayered class rule wins over it). */
+.login-title { font-family: var(--font-sans); }
 
 /* Input focus: royal-blue ring that eases in, icon tint follows focus. */
 .login-field { background: #f8faff; transition: border-color .25s cubic-bezier(.22,1,.36,1), box-shadow .25s cubic-bezier(.22,1,.36,1), background .25s ease; }

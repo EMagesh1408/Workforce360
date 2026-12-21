@@ -8,35 +8,64 @@ import { Icon } from '../components/icons';
 // successful sign-in, so the sign-in page itself stays light on first paint.
 const Cinematic = lazy(() => import('../components/Cinematic').then((m) => ({ default: m.Cinematic })));
 
-/** Deep-navy hero: layered royal-blue / cyan / violet / pink ribbons flowing
- *  across the top half, resolving into a sweeping white wave divider over the
- *  white bottom section. Pure decoration (aria-hidden); the coloured layers
+/** Deep-midnight-navy hero. The navy base dominates the top half; three
+ *  translucent ribbons (cyan -> blue, violet -> pink, royal blue) sweep over
+ *  it in long S-curves, then a single gentle white wave divider resolves into
+ *  the white bottom section. Pure decoration (aria-hidden); the ribbon layers
  *  drift on their own CSS clocks (index.css: login-wave-*), the white divider
- *  stays fixed so the seam with the page below never opens. */
+ *  stays fixed so the seam with the page below never opens. The container is
+ *  white-backed and the SVG overshoots its bottom edge by 2px, so no
+ *  sub-pixel seam can show where the hero meets the page. */
 function LoginWaves() {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 h-[48svh] max-h-[540px] min-h-[320px] overflow-hidden bg-[#0A1045]" aria-hidden>
+    <div className="pointer-events-none absolute inset-x-0 top-0 h-[46svh] max-h-[500px] min-h-[330px] overflow-hidden bg-white" aria-hidden>
       {/* Wider than the container so the drift animations never expose an edge. */}
-      <svg className="absolute inset-y-0 -left-[3%] h-full w-[106%]" viewBox="0 0 1440 480" preserveAspectRatio="none">
+      <svg className="absolute -left-[3%] top-0 h-[calc(100%+2px)] w-[106%]" viewBox="0 0 1440 520" preserveAspectRatio="none">
         <defs>
-          <linearGradient id="login-wave-main" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#0A1045" /><stop offset="34%" stopColor="#2563EB" /><stop offset="68%" stopColor="#6366F1" /><stop offset="100%" stopColor="#8B5CF6" />
+          <linearGradient id="login-navy" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#060B36" /><stop offset="45%" stopColor="#0A1045" /><stop offset="100%" stopColor="#141F75" />
           </linearGradient>
-          <linearGradient id="login-wave-soft" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#38BDF8" stopOpacity=".55" /><stop offset="60%" stopColor="#2563EB" stopOpacity=".35" /><stop offset="100%" stopColor="#7C3AED" stopOpacity=".5" />
+          <radialGradient id="login-glow-cyan" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity=".5" /><stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="login-glow-violet" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#8B5CF6" stopOpacity=".55" /><stop offset="100%" stopColor="#8B5CF6" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="login-glow-pink" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#E879F9" stopOpacity=".4" /><stop offset="100%" stopColor="#E879F9" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="login-ribbon-cyan" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#38BDF8" /><stop offset="55%" stopColor="#2563EB" /><stop offset="100%" stopColor="#6366F1" />
           </linearGradient>
-          <linearGradient id="login-wave-neon" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#E879F9" stopOpacity=".55" /><stop offset="55%" stopColor="#8B5CF6" stopOpacity=".45" /><stop offset="100%" stopColor="#38BDF8" stopOpacity=".45" />
+          <linearGradient id="login-ribbon-pink" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#7C3AED" /><stop offset="55%" stopColor="#A855F7" /><stop offset="100%" stopColor="#E879F9" />
+          </linearGradient>
+          <linearGradient id="login-ribbon-blue" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#2563EB" /><stop offset="60%" stopColor="#4F46E5" /><stop offset="100%" stopColor="#8B5CF6" />
           </linearGradient>
         </defs>
-        <path className="login-wave-c" fill="url(#login-wave-main)" d="M0,0 H1440 V210 C1120,300 820,165 480,245 C240,295 110,275 0,235 Z" />
-        <path className="login-wave-a" fill="url(#login-wave-soft)" opacity=".6" d="M0,0 H1440 V150 C1160,235 880,105 560,175 C320,225 140,210 0,170 Z" />
-        <path className="login-wave-d" fill="url(#login-wave-neon)" opacity=".55" d="M0,0 H1440 V185 C1130,275 830,140 500,215 C270,265 130,250 0,210 Z" />
-        <path className="login-wave-b" fill="#38BDF8" opacity=".25" d="M0,0 H1440 V80 C1200,150 920,40 600,105 C350,150 150,135 0,95 Z" />
-        <path className="login-wave-a" fill="none" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" opacity=".5" d="M-20,298 C360,218 760,358 1120,268 C1260,233 1360,243 1460,268" />
-        <path className="login-wave-b" fill="none" stroke="url(#login-wave-neon)" strokeWidth="2.5" strokeLinecap="round" opacity=".65" d="M-20,338 C380,263 780,398 1140,313 C1270,283 1370,293 1460,318" />
-        {/* Sweeping white divider into the white bottom section (kept static). */}
-        <path fill="#FFFFFF" d="M0,385 C260,330 520,415 820,375 C1080,340 1280,360 1440,390 V480 H0 Z" />
+        <rect width="1440" height="520" fill="url(#login-navy)" />
+        <ellipse cx="1260" cy="-60" rx="540" ry="290" fill="url(#login-glow-violet)" opacity=".55" />
+        <ellipse cx="30" cy="-50" rx="430" ry="250" fill="url(#login-glow-cyan)" opacity=".5" />
+        <ellipse cx="1420" cy="310" rx="330" ry="200" fill="url(#login-glow-pink)" opacity=".4" />
+        {/* Royal-blue base wave — its bottom extends under the white divider. */}
+        <path className="login-wave-d" fill="url(#login-ribbon-blue)" opacity=".8" d="M-140,468 C300,402 640,498 1000,438 C1200,406 1380,424 1560,408 L1560,520 L-140,520 Z" />
+        {/* Violet -> pink ribbon, tapering to points beyond both edges. */}
+        <path className="login-wave-b" fill="url(#login-ribbon-pink)" opacity=".85" d="M-140,392 C260,310 620,425 980,345 C1190,298 1360,315 1560,285 L1560,322 C1340,352 1150,342 920,392 C580,465 240,352 -140,415 Z" />
+        {/* Cyan -> indigo ribbon, tapering to points beyond both edges. */}
+        <path className="login-wave-a" fill="url(#login-ribbon-cyan)" opacity=".85" d="M-140,318 C220,225 560,345 900,262 C1120,208 1320,222 1560,185 L1560,212 C1300,252 1090,248 860,302 C520,382 200,272 -140,330 Z" />
+        {/* Hairline highlights riding the top edge of each ribbon. */}
+        <path className="login-wave-a" fill="none" stroke="#BAE6FD" strokeWidth="2" strokeLinecap="round" opacity=".5" d="M-40,306 C230,218 560,338 900,254 C1120,200 1320,214 1490,196" />
+        <path className="login-wave-b" fill="none" stroke="#F5D0FE" strokeWidth="2" strokeLinecap="round" opacity=".45" d="M-40,382 C270,302 620,418 980,338 C1190,291 1360,308 1490,296" />
+        {/* Sparse star dust in the navy field. */}
+        <g fill="#FFFFFF">
+          <circle cx="230" cy="70" r="2.4" opacity=".7" /><circle cx="520" cy="42" r="1.8" opacity=".5" />
+          <circle cx="830" cy="88" r="2.2" opacity=".6" /><circle cx="1090" cy="52" r="1.7" opacity=".5" />
+          <circle cx="1360" cy="110" r="2.4" opacity=".65" /><circle cx="380" cy="150" r="1.6" opacity=".4" />
+          <circle cx="660" cy="130" r="1.6" opacity=".45" /><circle cx="1240" cy="170" r="1.8" opacity=".45" />
+        </g>
+        {/* One gentle sweeping white divider into the bottom section (static). */}
+        <path fill="#FFFFFF" d="M0,452 C280,415 560,492 900,452 C1120,426 1300,438 1440,460 V520 H0 Z" />
       </svg>
     </div>
   );
@@ -44,7 +73,7 @@ function LoginWaves() {
 
 export default function Login() {
   const { setUser } = useAuth();
-  // Brief royal-blue splash on arrival (CSS morph into the header wordmark);
+  // Brief deep-navy splash on arrival (CSS morph into the header wordmark);
   // removed from the DOM once it has faded so it never intercepts clicks.
   const [splash, setSplash] = useState(true);
   useEffect(() => { const t = setTimeout(() => setSplash(false), 1500); return () => clearTimeout(t); }, []);
@@ -86,8 +115,8 @@ export default function Login() {
       {splash && (
         <div className="login-splash fixed inset-0 z-50 grid place-items-center bg-[#0A1045]" aria-hidden>
           <div className="login-splash-logo flex items-center gap-3.5">
-            <span className="grid size-16 place-items-center rounded-[20px] bg-white font-display text-3xl font-bold text-[#2563EB] shadow-xl shadow-blue-900/30">W</span>
-            <span className="font-display text-[2rem] font-semibold tracking-tight text-white">Workforce<span className="text-sky-200">360</span></span>
+            <span className="grid size-16 place-items-center rounded-[20px] bg-gradient-to-br from-[#2563EB] via-[#6366F1] to-[#E879F9] text-3xl font-bold text-white shadow-xl shadow-indigo-950/40 ring-1 ring-white/40">W</span>
+            <span className="text-[2rem] font-bold tracking-tight text-white">Workforce<span className="text-sky-300">360</span></span>
           </div>
         </div>
       )}
@@ -105,7 +134,7 @@ export default function Login() {
             <form onSubmit={submit} className="relative p-7 sm:p-8">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h1 className="text-[1.65rem] font-bold leading-tight tracking-tight text-[#0A1045]">Welcome back</h1>
+                <h1 className="login-title text-[1.7rem] font-bold leading-tight tracking-tight text-[#0A1045]">Welcome back</h1>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-500">Sign in to your workspace.</p>
               </div>
               <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600 shadow-sm ring-1 ring-emerald-200">
@@ -170,7 +199,7 @@ export default function Login() {
             </form>
           </div>
 
-          <p className="login-reveal mt-4 text-center text-xs leading-relaxed text-slate-500" style={{ animationDelay: '1.15s' }}>
+          <p className="login-reveal mt-5 text-center text-xs leading-relaxed text-slate-500" style={{ animationDelay: '1.15s' }}>
             Accounts are created by your admin or team head.
           </p>
         </div>
