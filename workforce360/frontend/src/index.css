@@ -196,9 +196,9 @@ table.t tbody tr.click { cursor: pointer; }
 .card-glow { animation: card-glow 3.5s ease-in-out infinite alternate; }
 
 /* ---------- login: royal-blue wave experience ---------- */
-/* Splash: solid royal blue, holds briefly, then the centred wordmark scales
-   down toward the top-left corner while the overlay fades to reveal the
-   page. The header wordmark (login-logo-in) fades in at the destination
+/* Splash: solid deep navy, holds briefly, then the centred wordmark scales
+   down toward the centred header wordmark while the overlay fades to reveal
+   the page. The header wordmark (login-logo-in) fades in at the destination
    with the same easing, so the two read as one continuous morph. */
 @keyframes login-splash {
   0%, 45% { opacity: 1; }
@@ -207,14 +207,14 @@ table.t tbody tr.click { cursor: pointer; }
 .login-splash { animation: login-splash 1.35s cubic-bezier(.22,1,.36,1) both; }
 @keyframes login-splash-logo {
   0%, 40% { transform: translate(0,0) scale(1); opacity: 1; }
-  100% { transform: translate(calc(-50vw + 118px), calc(-50vh + 46px)) scale(.5); opacity: 0; }
+  100% { transform: translateY(calc(-50vh + 52px)) scale(.5); opacity: 0; }
 }
 .login-splash-logo { animation: login-splash-logo 1.35s cubic-bezier(.22,1,.36,1) both; will-change: transform, opacity; }
 @keyframes login-logo-in {
-  from { opacity: 0; transform: scale(1.28) translateX(10px); }
+  from { opacity: 0; transform: scale(1.28); }
   to { opacity: 1; transform: none; }
 }
-.login-logo-in { animation: login-logo-in .5s cubic-bezier(.22,1,.36,1) 1.02s both; transform-origin: left center; }
+.login-logo-in { animation: login-logo-in .5s cubic-bezier(.22,1,.36,1) 1.02s both; transform-origin: center center; }
 
 /* Layered waves: each SVG layer drifts gently on its own clock. */
 @keyframes login-wave-a { from { transform: translate3d(0,0,0); } to { transform: translate3d(-26px,10px,0); } }
@@ -232,16 +232,18 @@ table.t tbody tr.click { cursor: pointer; }
 .login-card-in { animation: login-card-in .75s cubic-bezier(.22,1,.36,1) .95s both; }
 .login-reveal { animation: login-card-in .6s cubic-bezier(.22,1,.36,1) both; }
 
-/* Clean elevated white card over the waves (replaces the beam-border card). */
+/* Elevated frosted-glass card over the waves, overlapping the wave boundary.
+   The 2px blue -> violet -> pink accent rim sits at its top edge (Login.tsx). */
 .login-card {
-  background: #fff; border-radius: 20px;
+  background: rgb(255 255 255 / .95); border-radius: 24px;
   border: 1px solid rgb(255 255 255 / .65);
-  box-shadow: 0 24px 60px -18px rgb(37 99 235 / .38), 0 10px 28px -12px rgb(11 10 36 / .18), 0 2px 6px rgb(11 10 36 / .06);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: 0 24px 60px -15px rgb(15 23 42 / .22), 0 10px 28px -12px rgb(37 99 235 / .18), 0 2px 6px rgb(11 10 36 / .06);
 }
 
 /* Input focus: royal-blue ring that eases in, icon tint follows focus. */
-.login-field { transition: border-color .25s cubic-bezier(.22,1,.36,1), box-shadow .25s cubic-bezier(.22,1,.36,1); }
-.login-field:focus { border-color: #2563eb; box-shadow: 0 0 0 4px rgb(37 99 235 / .16), 0 3px 10px -3px rgb(37 99 235 / .35); }
+.login-field { background: #f8faff; transition: border-color .25s cubic-bezier(.22,1,.36,1), box-shadow .25s cubic-bezier(.22,1,.36,1), background .25s ease; }
+.login-field:focus { background: #fff; border-color: #2563eb; box-shadow: 0 0 0 4px rgb(37 99 235 / .16), 0 3px 10px -3px rgb(37 99 235 / .35); }
 .login-field-icon { transition: color .25s ease, transform .25s cubic-bezier(.22,1,.36,1); }
 .login-field-wrap:focus-within .login-field-icon { color: #2563eb; transform: scale(1.1); }
 
@@ -249,7 +251,7 @@ table.t tbody tr.click { cursor: pointer; }
    spinner state is unchanged markup; see Login.tsx busy branch.) */
 .login-btn {
   color: #fff;
-  background: linear-gradient(135deg, #2563eb, #7c3aed 70%);
+  background: linear-gradient(135deg, #2563eb, #6366f1 55%, #8b5cf6);
   box-shadow: 0 10px 24px -8px rgb(37 99 235 / .55), inset 0 1px 0 rgb(255 255 255 / .22);
   transition: transform .25s cubic-bezier(.22,1,.36,1), box-shadow .25s ease, filter .25s ease, opacity .15s;
 }
