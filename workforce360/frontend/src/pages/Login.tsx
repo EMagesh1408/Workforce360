@@ -8,19 +8,20 @@ import { Icon } from '../components/icons';
 // successful sign-in, so the sign-in page itself stays light on first paint.
 const Cinematic = lazy(() => import('../components/Cinematic').then((m) => ({ default: m.Cinematic })));
 
-/** Deep-midnight-navy brand panel artwork: two thick silk ribbons flowing
- *  diagonally across the panel — cyan -> indigo above, violet -> pink below —
- *  each with a blurred glow copy beneath its crisp band, a royal-blue base
- *  wave along the bottom, corner aurora glows, and star dust in the navy
- *  gaps. Drawn with preserveAspectRatio="slice" so the ribbons keep their
- *  shape at any panel size. On mobile (stacked layout) a white wave along
- *  the panel's bottom edge resolves into the form section below.
+/** Deep-midnight-navy hero with two thick silk ribbons flowing diagonally
+ *  across it — cyan -> indigo above, violet -> pink below — each with a
+ *  blurred glow copy beneath its crisp band, and star dust in the navy
+ *  gaps. A single white wave divider resolves into the
+ *  white bottom section (drawn last, so it slices the ribbons cleanly).
  *  Pure decoration (aria-hidden); ribbons drift on their own CSS clocks
- *  (index.css: login-wave-*). */
+ *  (index.css: login-wave-*), the divider stays fixed so the seam with the
+ *  page below never opens. The container is white-backed and the SVG
+ *  overshoots its bottom edge by 2px, so no sub-pixel seam can show. */
 function LoginWaves() {
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+    <div className="pointer-events-none absolute inset-x-0 top-0 h-[48svh] max-h-[470px] min-h-[340px] overflow-hidden bg-white" aria-hidden>
+      {/* Wider than the container so the drift animations never expose an edge. */}
+      <svg className="absolute -left-[3%] top-0 h-[calc(100%+2px)] w-[106%]" viewBox="0 0 1440 460" preserveAspectRatio="none">
         <defs>
           <linearGradient id="login-navy" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#060B36" /><stop offset="45%" stopColor="#0A1045" /><stop offset="100%" stopColor="#141F75" />
@@ -43,33 +44,29 @@ function LoginWaves() {
           <linearGradient id="login-ribbon-blue" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#2563EB" /><stop offset="60%" stopColor="#4F46E5" /><stop offset="100%" stopColor="#8B5CF6" />
           </linearGradient>
-          <filter id="login-soft" filterUnits="userSpaceOnUse" x="0" y="0" width="1440" height="900">
-            <feGaussianBlur stdDeviation="18" />
+          <filter id="login-soft" filterUnits="userSpaceOnUse" x="0" y="0" width="1440" height="460">
+            <feGaussianBlur stdDeviation="16" />
           </filter>
         </defs>
-        <rect width="1440" height="900" fill="url(#login-navy)" />
-        <ellipse cx="1250" cy="-40" rx="560" ry="320" fill="url(#login-glow-violet)" opacity=".5" />
-        <ellipse cx="60" cy="60" rx="460" ry="280" fill="url(#login-glow-cyan)" opacity=".45" />
-        <ellipse cx="1400" cy="640" rx="420" ry="260" fill="url(#login-glow-pink)" opacity=".35" />
+        <rect width="1440" height="460" fill="url(#login-navy)" />
+        <ellipse cx="1260" cy="-60" rx="540" ry="290" fill="url(#login-glow-violet)" opacity=".5" />
+        <ellipse cx="30" cy="-50" rx="430" ry="250" fill="url(#login-glow-cyan)" opacity=".45" />
+        <ellipse cx="1420" cy="300" rx="330" ry="200" fill="url(#login-glow-pink)" opacity=".35" />
         {/* Blurred glow under-layers (drawn first; the crisp bands sit on top). */}
-        <path className="login-wave-b" filter="url(#login-soft)" fill="url(#login-ribbon-pink)" opacity=".5" d="M-160,520 C300,400 650,580 1000,480 C1220,420 1400,450 1600,420 L1600,525 C1350,560 1150,525 880,590 C520,675 180,560 -160,625 Z" />
-        <path className="login-wave-a" filter="url(#login-soft)" fill="url(#login-ribbon-cyan)" opacity=".45" d="M-160,170 C300,50 700,295 1050,185 C1250,125 1400,150 1600,115 L1600,230 C1350,270 1120,255 880,330 C520,435 180,295 -160,315 Z" />
-        {/* Royal-blue base wave along the bottom of the panel. */}
-        <path className="login-wave-d" fill="url(#login-ribbon-blue)" opacity=".85" d="M-160,770 C350,665 750,815 1100,725 C1300,675 1450,695 1600,670 L1600,900 L-160,900 Z" />
+        <path className="login-wave-b" filter="url(#login-soft)" fill="url(#login-ribbon-pink)" opacity=".55" d="M-160,300 C260,210 600,330 940,285 C1180,255 1380,300 1600,270 L1600,345 C1330,380 1100,340 830,385 C480,445 160,360 -160,385 Z" />
+        <path className="login-wave-a" filter="url(#login-soft)" fill="url(#login-ribbon-cyan)" opacity=".5" d="M-160,40 C240,170 560,60 900,170 C1120,240 1330,250 1600,300 L1600,395 C1280,330 1040,310 780,240 C430,145 140,230 -160,140 Z" />
         {/* Crisp silk bands: violet -> pink below, cyan -> indigo above. */}
-        <path className="login-wave-b" fill="url(#login-ribbon-pink)" opacity=".92" d="M-160,520 C300,400 650,580 1000,480 C1220,420 1400,450 1600,420 L1600,525 C1350,560 1150,525 880,590 C520,675 180,560 -160,625 Z" />
-        <path className="login-wave-a" fill="url(#login-ribbon-cyan)" opacity=".92" d="M-160,170 C300,50 700,295 1050,185 C1250,125 1400,150 1600,115 L1600,230 C1350,270 1120,255 880,330 C520,435 180,295 -160,315 Z" />
+        <path className="login-wave-b" fill="url(#login-ribbon-pink)" opacity=".92" d="M-160,300 C260,210 600,330 940,285 C1180,255 1380,300 1600,270 L1600,345 C1330,380 1100,340 830,385 C480,445 160,360 -160,385 Z" />
+        <path className="login-wave-a" fill="url(#login-ribbon-cyan)" opacity=".92" d="M-160,40 C240,170 560,60 900,170 C1120,240 1330,250 1600,300 L1600,395 C1280,330 1040,310 780,240 C430,145 140,230 -160,140 Z" />
         {/* Sparse star dust in the navy field. */}
         <g fill="#FFFFFF">
-          <circle cx="180" cy="80" r="2.2" opacity=".7" /><circle cx="460" cy="55" r="1.8" opacity=".5" />
-          <circle cx="760" cy="105" r="2" opacity=".6" /><circle cx="1060" cy="65" r="1.7" opacity=".5" />
-          <circle cx="1330" cy="115" r="2.2" opacity=".65" /><circle cx="1180" cy="305" r="1.8" opacity=".45" />
-          <circle cx="90" cy="60" r="1.6" opacity=".4" />
+          <circle cx="170" cy="55" r="2.2" opacity=".7" /><circle cx="430" cy="36" r="1.8" opacity=".5" />
+          <circle cx="720" cy="64" r="2" opacity=".6" /><circle cx="1010" cy="42" r="1.7" opacity=".5" />
+          <circle cx="1280" cy="78" r="2.2" opacity=".65" /><circle cx="1150" cy="175" r="1.8" opacity=".45" />
+          <circle cx="90" cy="90" r="1.6" opacity=".4" />
         </g>
-      </svg>
-      {/* Mobile-only white wave resolving the panel into the form below. */}
-      <svg className="absolute inset-x-0 bottom-0 h-14 w-full lg:hidden" viewBox="0 0 1440 120" preserveAspectRatio="none">
-        <path fill="#FFFFFF" d="M0,66 C360,22 760,98 1120,52 C1260,34 1360,42 1440,58 V120 H0 Z" />
+        {/* One gentle sweeping white divider into the bottom section (static). */}
+        <path fill="#FFFFFF" d="M0,352 C300,318 620,388 960,352 C1160,332 1310,344 1440,364 V460 H0 Z" />
       </svg>
     </div>
   );
@@ -114,7 +111,8 @@ export default function Login() {
   }
 
   return (
-    <div className="relative flex min-h-[100svh] flex-col overflow-x-clip bg-white text-ink lg:flex-row">
+    <div className="relative flex min-h-[100svh] flex-col overflow-x-clip bg-white text-ink">
+      <LoginWaves />
       {splash && (
         <div className="login-splash fixed inset-0 z-50 grid place-items-center bg-[#0A1045]" aria-hidden>
           <div className="login-splash-logo flex items-center gap-3.5">
@@ -123,62 +121,18 @@ export default function Login() {
           </div>
         </div>
       )}
+      <header className="relative z-10 flex items-center justify-center px-5 py-5 sm:py-7">
+        <span className="login-logo-in flex items-center gap-3">
+          <span className="group relative grid size-11 overflow-hidden place-items-center rounded-2xl bg-gradient-to-br from-[#2563EB] via-[#6366F1] to-[#E879F9] text-xl font-bold text-white shadow-lg shadow-indigo-500/40 ring-1 ring-white/40">W<span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]" aria-hidden /></span>
+          <span className="text-[1.35rem] font-bold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(10,16,69,.45)] sm:text-2xl">Workforce<span className="text-sky-300">360</span></span>
+        </span>
+      </header>
 
-      {/* Brand panel: navy silk-ribbon showcase (hero strip on mobile). */}
-      <aside className="relative shrink-0 overflow-hidden bg-[#070B33] lg:w-[55%] xl:w-[57%]">
-        <LoginWaves />
-        <div className="relative z-10 flex h-full flex-col px-5 pb-24 pt-5 sm:px-8 sm:pt-7 lg:px-10 lg:pb-10 xl:px-14">
-          <span className="login-logo-in flex items-center gap-3 self-start">
-            <span className="group relative grid size-10 overflow-hidden place-items-center rounded-[13px] bg-gradient-to-br from-[#2563EB] via-[#6366F1] to-[#E879F9] text-lg font-bold text-white shadow-lg shadow-indigo-500/40 ring-1 ring-white/40">W<span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]" aria-hidden /></span>
-            <span className="text-xl font-bold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(10,16,69,.45)]">Workforce<span className="text-sky-300">360</span></span>
-          </span>
-
-          <div className="login-reveal mt-9 max-w-[540px] sm:mt-11 lg:my-auto" style={{ animationDelay: '1.05s' }}>
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-200 ring-1 ring-white/15 backdrop-blur-sm"><span className="size-1.5 rounded-full bg-cyan-300" aria-hidden />People operations, simplified</p>
-            <h2 className="login-title mt-4 text-[1.8rem] font-bold leading-[1.12] tracking-tight text-white drop-shadow-[0_2px_16px_rgba(5,10,40,0.45)] sm:text-4xl xl:text-[2.9rem]">Every workday,<br />beautifully in sync.</h2>
-            <p className="mt-4 max-w-[460px] text-[15px] leading-relaxed text-slate-100/90 drop-shadow-[0_1px_10px_rgba(5,10,40,0.5)]">Attendance, leave, teams and tasks — one calm workspace for admins, team heads and employees.</p>
-            <ul className="mt-7 hidden space-y-3 lg:block">
-              {['One-tap attendance and check-ins', 'Leave requests approved in seconds', 'Teams and tasks, always up to date'].map((t) => (
-                <li key={t} className="flex items-center gap-3 text-sm font-medium text-slate-200">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#2563EB] to-[#8B5CF6] text-white shadow-md shadow-indigo-950/40"><Icon name="check" size={13} /></span>{t}
-                </li>
-              ))}
-            </ul>
-            {/* Floating product widgets (decorative). */}
-            <div className="mt-10 hidden gap-4 lg:flex" aria-hidden>
-              <div className="float-y w-60 rounded-2xl bg-white/10 p-4 shadow-xl shadow-indigo-950/30 ring-1 ring-white/15 backdrop-blur-md">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">Attendance today</span>
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" />Live</span>
-                </div>
-                <p className="mt-2 text-3xl font-bold text-white">92%</p>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full w-[92%] rounded-full bg-gradient-to-r from-[#38BDF8] via-[#2563EB] to-[#8B5CF6]" /></div>
-                <p className="mt-2 text-xs text-white/55">128 of 139 present</p>
-              </div>
-              <div className="float-y mt-6 w-56 rotate-[1.5deg] rounded-2xl bg-white/10 p-4 shadow-xl shadow-indigo-950/30 ring-1 ring-white/15 backdrop-blur-md" style={{ animationDelay: '1.2s' }}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">Annual leave</span>
-                <p className="mt-2 text-3xl font-bold text-white">18 <span className="text-base font-semibold text-white/70">days left</span></p>
-                <div className="mt-3 flex h-2 gap-1">
-                  <span className="h-full w-[55%] rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#E879F9]" />
-                  <span className="h-full w-[25%] rounded-full bg-[#38BDF8]" />
-                  <span className="h-full flex-1 rounded-full bg-white/20" />
-                </div>
-                <p className="mt-2 text-xs text-white/55">Balance for 2026</p>
-              </div>
-            </div>
-          </div>
-
-          <p className="mt-10 hidden text-xs font-medium tracking-wide text-white/40 lg:mt-0 lg:block">Attendance · Leave · Teams · Tasks</p>
-        </div>
-      </aside>
-
-      {/* Sign-in panel. */}
-      <section className="relative flex flex-1 flex-col bg-white">
-      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-8 pt-2 lg:py-10">
-        <div className="relative -mt-20 w-full max-w-[400px] sm:-mt-24 lg:mt-0">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-6 pt-2">
+        <div className="relative w-full max-w-[420px]">
           <div className="login-card-in relative">
             {/* Colored ambient halo peeking out from behind the card. */}
-            <span className="absolute -inset-4 rounded-[40px] bg-gradient-to-r from-blue-500/30 via-violet-500/30 to-pink-500/30 opacity-60 blur-2xl" aria-hidden />
+            <span className="absolute -inset-4 rounded-[40px] bg-gradient-to-r from-blue-500/45 via-violet-500/45 to-pink-500/45 opacity-70 blur-2xl" aria-hidden />
             <div className="login-card relative overflow-hidden">
             <span className="absolute inset-x-0 top-0 z-10 h-[2px] bg-gradient-to-r from-[#2563EB] via-[#8B5CF6] to-[#E879F9]" aria-hidden />
             <form onSubmit={submit} className="relative p-7 sm:p-8">
@@ -259,7 +213,6 @@ export default function Login() {
       <footer className="relative z-10 mx-auto w-full max-w-[340px] px-4 pb-5 text-center text-xs leading-relaxed text-slate-500">
         Designed and developed by <b className="font-semibold text-slate-700">Magesh Kumar E</b> · © {new Date().getFullYear()} Workforce360. All rights reserved.
       </footer>
-      </section>
 
       {entering && <Suspense fallback={null}><Cinematic mode="welcome" text={`Welcome, ${(entering.name || '').split(' ')[0] || 'there'}`} sub="Opening your day" /></Suspense>}
     </div>
