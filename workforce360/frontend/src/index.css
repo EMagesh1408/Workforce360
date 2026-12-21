@@ -207,14 +207,14 @@ table.t tbody tr.click { cursor: pointer; }
 .login-splash { animation: login-splash 1.35s cubic-bezier(.22,1,.36,1) both; }
 @keyframes login-splash-logo {
   0%, 40% { transform: translate(0,0) scale(1); opacity: 1; }
-  100% { transform: translateY(calc(-50vh + 50px)) scale(.62); opacity: 0; }
+  100% { transform: translate(calc(-50vw + 124px), calc(-50vh + 48px)) scale(.55); opacity: 0; }
 }
 .login-splash-logo { animation: login-splash-logo 1.35s cubic-bezier(.22,1,.36,1) both; will-change: transform, opacity; }
 @keyframes login-logo-in {
-  from { opacity: 0; transform: scale(1.28); }
+  from { opacity: 0; transform: scale(1.24) translateX(10px); }
   to { opacity: 1; transform: none; }
 }
-.login-logo-in { animation: login-logo-in .5s cubic-bezier(.22,1,.36,1) 1.02s both; transform-origin: center center; }
+.login-logo-in { animation: login-logo-in .5s cubic-bezier(.22,1,.36,1) 1.02s both; transform-origin: left center; }
 
 /* Layered waves: each SVG layer drifts gently on its own clock. */
 @keyframes login-wave-a { from { transform: translate3d(0,0,0); } to { transform: translate3d(-26px,10px,0); } }
