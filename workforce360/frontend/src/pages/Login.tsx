@@ -8,19 +8,20 @@ import { Icon } from '../components/icons';
 // successful sign-in, so the sign-in page itself stays light on first paint.
 const Cinematic = lazy(() => import('../components/Cinematic').then((m) => ({ default: m.Cinematic })));
 
-/** Deep-midnight-navy hero. The navy base dominates the top half; three
- *  translucent ribbons (cyan -> blue, violet -> pink, royal blue) sweep over
- *  it in long S-curves, then a single gentle white wave divider resolves into
- *  the white bottom section. Pure decoration (aria-hidden); the ribbon layers
- *  drift on their own CSS clocks (index.css: login-wave-*), the white divider
- *  stays fixed so the seam with the page below never opens. The container is
- *  white-backed and the SVG overshoots its bottom edge by 2px, so no
- *  sub-pixel seam can show where the hero meets the page. */
+/** Deep-midnight-navy hero with two thick silk ribbons flowing diagonally
+ *  across it — cyan -> indigo above, violet -> pink below — each with a
+ *  blurred glow copy beneath its crisp band, and star dust in the navy
+ *  gaps. A single white wave divider resolves into the
+ *  white bottom section (drawn last, so it slices the ribbons cleanly).
+ *  Pure decoration (aria-hidden); ribbons drift on their own CSS clocks
+ *  (index.css: login-wave-*), the divider stays fixed so the seam with the
+ *  page below never opens. The container is white-backed and the SVG
+ *  overshoots its bottom edge by 2px, so no sub-pixel seam can show. */
 function LoginWaves() {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 h-[46svh] max-h-[500px] min-h-[330px] overflow-hidden bg-white" aria-hidden>
+    <div className="pointer-events-none absolute inset-x-0 top-0 h-[48svh] max-h-[470px] min-h-[340px] overflow-hidden bg-white" aria-hidden>
       {/* Wider than the container so the drift animations never expose an edge. */}
-      <svg className="absolute -left-[3%] top-0 h-[calc(100%+2px)] w-[106%]" viewBox="0 0 1440 520" preserveAspectRatio="none">
+      <svg className="absolute -left-[3%] top-0 h-[calc(100%+2px)] w-[106%]" viewBox="0 0 1440 460" preserveAspectRatio="none">
         <defs>
           <linearGradient id="login-navy" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#060B36" /><stop offset="45%" stopColor="#0A1045" /><stop offset="100%" stopColor="#141F75" />
@@ -43,29 +44,29 @@ function LoginWaves() {
           <linearGradient id="login-ribbon-blue" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#2563EB" /><stop offset="60%" stopColor="#4F46E5" /><stop offset="100%" stopColor="#8B5CF6" />
           </linearGradient>
+          <filter id="login-soft" filterUnits="userSpaceOnUse" x="0" y="0" width="1440" height="460">
+            <feGaussianBlur stdDeviation="16" />
+          </filter>
         </defs>
-        <rect width="1440" height="520" fill="url(#login-navy)" />
-        <ellipse cx="1260" cy="-60" rx="540" ry="290" fill="url(#login-glow-violet)" opacity=".55" />
-        <ellipse cx="30" cy="-50" rx="430" ry="250" fill="url(#login-glow-cyan)" opacity=".5" />
-        <ellipse cx="1420" cy="310" rx="330" ry="200" fill="url(#login-glow-pink)" opacity=".4" />
-        {/* Royal-blue base wave — its bottom extends under the white divider. */}
-        <path className="login-wave-d" fill="url(#login-ribbon-blue)" opacity=".8" d="M-140,468 C300,402 640,498 1000,438 C1200,406 1380,424 1560,408 L1560,520 L-140,520 Z" />
-        {/* Violet -> pink ribbon, tapering to points beyond both edges. */}
-        <path className="login-wave-b" fill="url(#login-ribbon-pink)" opacity=".85" d="M-140,392 C260,310 620,425 980,345 C1190,298 1360,315 1560,285 L1560,322 C1340,352 1150,342 920,392 C580,465 240,352 -140,415 Z" />
-        {/* Cyan -> indigo ribbon, tapering to points beyond both edges. */}
-        <path className="login-wave-a" fill="url(#login-ribbon-cyan)" opacity=".85" d="M-140,318 C220,225 560,345 900,262 C1120,208 1320,222 1560,185 L1560,212 C1300,252 1090,248 860,302 C520,382 200,272 -140,330 Z" />
-        {/* Hairline highlights riding the top edge of each ribbon. */}
-        <path className="login-wave-a" fill="none" stroke="#BAE6FD" strokeWidth="2" strokeLinecap="round" opacity=".5" d="M-40,306 C230,218 560,338 900,254 C1120,200 1320,214 1490,196" />
-        <path className="login-wave-b" fill="none" stroke="#F5D0FE" strokeWidth="2" strokeLinecap="round" opacity=".45" d="M-40,382 C270,302 620,418 980,338 C1190,291 1360,308 1490,296" />
+        <rect width="1440" height="460" fill="url(#login-navy)" />
+        <ellipse cx="1260" cy="-60" rx="540" ry="290" fill="url(#login-glow-violet)" opacity=".5" />
+        <ellipse cx="30" cy="-50" rx="430" ry="250" fill="url(#login-glow-cyan)" opacity=".45" />
+        <ellipse cx="1420" cy="300" rx="330" ry="200" fill="url(#login-glow-pink)" opacity=".35" />
+        {/* Blurred glow under-layers (drawn first; the crisp bands sit on top). */}
+        <path className="login-wave-b" filter="url(#login-soft)" fill="url(#login-ribbon-pink)" opacity=".55" d="M-160,300 C260,210 600,330 940,285 C1180,255 1380,300 1600,270 L1600,345 C1330,380 1100,340 830,385 C480,445 160,360 -160,385 Z" />
+        <path className="login-wave-a" filter="url(#login-soft)" fill="url(#login-ribbon-cyan)" opacity=".5" d="M-160,40 C240,170 560,60 900,170 C1120,240 1330,250 1600,300 L1600,395 C1280,330 1040,310 780,240 C430,145 140,230 -160,140 Z" />
+        {/* Crisp silk bands: violet -> pink below, cyan -> indigo above. */}
+        <path className="login-wave-b" fill="url(#login-ribbon-pink)" opacity=".92" d="M-160,300 C260,210 600,330 940,285 C1180,255 1380,300 1600,270 L1600,345 C1330,380 1100,340 830,385 C480,445 160,360 -160,385 Z" />
+        <path className="login-wave-a" fill="url(#login-ribbon-cyan)" opacity=".92" d="M-160,40 C240,170 560,60 900,170 C1120,240 1330,250 1600,300 L1600,395 C1280,330 1040,310 780,240 C430,145 140,230 -160,140 Z" />
         {/* Sparse star dust in the navy field. */}
         <g fill="#FFFFFF">
-          <circle cx="230" cy="70" r="2.4" opacity=".7" /><circle cx="520" cy="42" r="1.8" opacity=".5" />
-          <circle cx="830" cy="88" r="2.2" opacity=".6" /><circle cx="1090" cy="52" r="1.7" opacity=".5" />
-          <circle cx="1360" cy="110" r="2.4" opacity=".65" /><circle cx="380" cy="150" r="1.6" opacity=".4" />
-          <circle cx="660" cy="130" r="1.6" opacity=".45" /><circle cx="1240" cy="170" r="1.8" opacity=".45" />
+          <circle cx="170" cy="55" r="2.2" opacity=".7" /><circle cx="430" cy="36" r="1.8" opacity=".5" />
+          <circle cx="720" cy="64" r="2" opacity=".6" /><circle cx="1010" cy="42" r="1.7" opacity=".5" />
+          <circle cx="1280" cy="78" r="2.2" opacity=".65" /><circle cx="1150" cy="175" r="1.8" opacity=".45" />
+          <circle cx="90" cy="90" r="1.6" opacity=".4" />
         </g>
         {/* One gentle sweeping white divider into the bottom section (static). */}
-        <path fill="#FFFFFF" d="M0,452 C280,415 560,492 900,452 C1120,426 1300,438 1440,460 V520 H0 Z" />
+        <path fill="#FFFFFF" d="M0,352 C300,318 620,388 960,352 C1160,332 1310,344 1440,364 V460 H0 Z" />
       </svg>
     </div>
   );
@@ -129,7 +130,10 @@ export default function Login() {
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-6 pt-2">
         <div className="relative w-full max-w-[420px]">
-          <div className="login-card-in login-card relative overflow-hidden">
+          <div className="login-card-in relative">
+            {/* Colored ambient halo peeking out from behind the card. */}
+            <span className="absolute -inset-4 rounded-[40px] bg-gradient-to-r from-blue-500/45 via-violet-500/45 to-pink-500/45 opacity-70 blur-2xl" aria-hidden />
+            <div className="login-card relative overflow-hidden">
             <span className="absolute inset-x-0 top-0 z-10 h-[2px] bg-gradient-to-r from-[#2563EB] via-[#8B5CF6] to-[#E879F9]" aria-hidden />
             <form onSubmit={submit} className="relative p-7 sm:p-8">
             <div className="flex items-start justify-between gap-3">
@@ -146,13 +150,13 @@ export default function Login() {
               <label className="block text-[13px] font-semibold text-slate-700"><span className="mb-1.5 block">Work email</span>
                 <span className="login-field-wrap relative block">
                   <span className="login-field-icon pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="mail" size={16} /></span>
-                  <input ref={emailRef} className="field login-field !pl-11 !py-3 !rounded-xl" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
+                  <input ref={emailRef} className="field login-field !pl-11 !py-3.5 !rounded-xl" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
                 </span></label>
 
               <label className="block text-[13px] font-semibold text-slate-700"><span className="mb-1.5 block">Password</span>
                 <span className="login-field-wrap relative block">
                   <span className="login-field-icon pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="key" size={16} /></span>
-                  <input className="field login-field !pl-11 !pr-11 !py-3 !rounded-xl" type={showPw ? 'text' : 'password'} autoComplete="current-password" required value={password}
+                  <input className="field login-field !pl-11 !pr-11 !py-3.5 !rounded-xl" type={showPw ? 'text' : 'password'} autoComplete="current-password" required value={password}
                     onChange={(e) => setPassword(e.target.value)} placeholder="Your password" aria-describedby={caps ? 'caps-warn' : undefined}
                     onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState?.('CapsLock') ?? false)}
                     onKeyUp={(e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState?.('CapsLock') ?? false)}
@@ -191,12 +195,13 @@ export default function Login() {
             <div className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-5 [@media(max-height:820px)]:hidden" aria-hidden>
               {([['key', 'Encrypted', 'session'], ['users', 'Role-based', 'access'], ['check', 'Instant', 'revocation']] as const).map(([icon, a, b]) => (
                 <div key={a} className="flex flex-col items-center gap-1.5 text-center">
-                  <span className="text-brass-dark"><Icon name={icon} size={18} /></span>
+                  <span className="grid size-8 place-items-center rounded-full bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100"><Icon name={icon} size={15} /></span>
                   <span className="text-[11px] font-semibold leading-tight text-slate-600">{a}<br />{b}</span>
                 </div>
               ))}
             </div>
             </form>
+            </div>
           </div>
 
           <p className="login-reveal mt-5 text-center text-xs leading-relaxed text-slate-500" style={{ animationDelay: '1.15s' }}>

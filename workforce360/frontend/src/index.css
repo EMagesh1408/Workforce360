@@ -235,10 +235,10 @@ table.t tbody tr.click { cursor: pointer; }
 /* Elevated frosted-glass card over the waves, overlapping the wave boundary.
    The 2px blue -> violet -> pink accent rim sits at its top edge (Login.tsx). */
 .login-card {
-  background: rgb(255 255 255 / .95); border-radius: 24px;
+  background: rgb(255 255 255 / .95); border-radius: 28px;
   border: 1px solid rgb(255 255 255 / .65);
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
-  box-shadow: 0 24px 60px -15px rgb(15 23 42 / .22), 0 10px 28px -12px rgb(37 99 235 / .18), 0 2px 6px rgb(11 10 36 / .06);
+  box-shadow: 0 32px 80px -24px rgb(10 16 69 / .35), 0 24px 60px -15px rgb(15 23 42 / .22), 0 10px 28px -12px rgb(37 99 235 / .20), 0 2px 6px rgb(11 10 36 / .06);
 }
 
 /* Sans heading on the login card (the global h1 rule above forces the serif
