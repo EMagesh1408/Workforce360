@@ -65,8 +65,11 @@ reportsRouter.get('/:type', async (req, res) => {
     return u?.team ? teamName.get(u.team) ?? '' : '';
   };
 
-  const records = (await attList({ userIds: ids, from: q.from, to: q.to })).sort((a, b) => a.date.localeCompare(b.date));
-  const leaves = (await leaveList({ userIds: ids, fromLte: q.to, toGte: q.from })).sort((a, b) => a.from_date.localeCompare(b.from_date));
+  // Exports must never silently truncate: size limits to the period/population
+  // (attendance ≤ 1 row per person per day; leaves generously above any total).
+  const dayCount = datesBetween(q.from, q.to).length;
+  const records = (await attList({ userIds: ids, from: q.from, to: q.to, limit: Math.max(1000, ids.length * Math.max(dayCount, 1)) })).sort((a, b) => a.date.localeCompare(b.date));
+  const leaves = (await leaveList({ userIds: ids, fromLte: q.to, toGte: q.from, limit: 100000 })).sort((a, b) => a.from_date.localeCompare(b.from_date));
   const who = (id: unknown) => byId.get(String(id))!;
 
   const subtitle = `${q.from} to ${q.to}. Time zone: ${config.timezone}`;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, list as arr, ApiError, roleLabel } from '../api';
 import { useAuth } from '../auth';
 import { Avatar, Badge, Card, Confirm, Empty, ErrorNote, Label, Modal, PageTitle, Tabs, Toast } from '../components/ui';
@@ -15,8 +15,9 @@ const message = (e: unknown, fallback = 'Something went wrong') => (e instanceof
 
 /* ------------------------------------------------------------------ rows of new people */
 
-type Row = { name: string; email: string; designation: string; asHead?: boolean };
-const blankRow = (): Row => ({ name: '', email: '', designation: '' });
+type Row = { id: number; name: string; email: string; designation: string; asHead?: boolean };
+let rowSeq = 0;
+const blankRow = (): Row => ({ id: ++rowSeq, name: '', email: '', designation: '' });
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const filled = (rows: Row[]) => rows.filter((r) => r.name.trim() || r.email.trim() || r.designation.trim());
 const clean = (r: Row) => ({ name: r.name.trim(), email: r.email.trim().toLowerCase(), designation: r.designation.trim() || undefined });
@@ -39,7 +40,7 @@ function parseList(text: string) {
     const angle = t.match(/^(.*?)<([^>]+)>\s*(.*)$/);
     const parts = angle ? [angle[1].trim(), angle[2].trim(), angle[3].replace(/^[,;\t-]\s*/, '').trim()] : t.split(/[,\t;]/).map((x) => x.trim());
     const [name = '', email = '', designation = ''] = parts;
-    if (name.length >= 2 && EMAIL.test(email)) rows.push({ name, email: email.toLowerCase(), designation }); else skipped++;
+    if (name.length >= 2 && EMAIL.test(email)) rows.push({ id: ++rowSeq, name, email: email.toLowerCase(), designation }); else skipped++;
   }
   return { rows, skipped };
 }
@@ -58,7 +59,7 @@ function PeopleRows({ rows, onChange, allowHead = false, max = 50 }: { rows: Row
     <div>
       <div className="space-y-2">
         {rows.map((r, i) => (
-          <div key={i} className="grid gap-2 sm:grid-cols-[1.1fr_1.3fr_1fr_auto] items-center rounded border border-line bg-slate-50 p-2.5 sm:border-0 sm:bg-transparent sm:p-0">
+          <div key={r.id} className="grid gap-2 sm:grid-cols-[1.1fr_1.3fr_1fr_auto] items-center rounded border border-line bg-slate-50 p-2.5 sm:border-0 sm:bg-transparent sm:p-0">
             <input className="field" placeholder="Full name" aria-label={`Full name, person ${i + 1}`} value={r.name} onChange={(e) => patch(i, { name: e.target.value })} />
             <input className="field" type="email" placeholder="Work email" aria-label={`Work email, person ${i + 1}`} value={r.email} onChange={(e) => patch(i, { email: e.target.value })} />
             <input className="field" placeholder="Designation (optional)" aria-label={`Designation, person ${i + 1}`} value={r.designation} onChange={(e) => patch(i, { designation: e.target.value })} />
@@ -86,18 +87,34 @@ function PeopleRows({ rows, onChange, allowHead = false, max = 50 }: { rows: Row
 
 function Credentials({ title, items, onClose }: { title: string; items: Cred[]; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const copy = async () => { await navigator.clipboard?.writeText(items.map((i) => `${i.name}\t${i.email}\t${i.temporaryPassword}`).join('\n')).catch(() => {}); setCopied(true); };
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copy = async () => {
+    const text = items.map((i) => `${i.name}\t${i.email}\t${i.temporaryPassword}`).join('\n');
+    setCopyFailed(false);
+    try {
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); setCopied(true); return; }
+      // Insecure contexts have no async clipboard: fall back to the legacy path.
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (!ok) throw new Error('copy failed');
+      setCopied(true);
+    } catch { setCopied(false); setCopyFailed(true); }
+  };
   const save = () => {
     const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const csv = ['Name,Email,Role,Temporary password', ...items.map((i) => [i.name, i.email, i.role, i.temporaryPassword].map(q).join(','))].join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    Object.assign(document.createElement('a'), { href: url, download: 'workforce360-temporary-passwords.csv' }).click();
-    URL.revokeObjectURL(url);
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'workforce360-temporary-passwords.csv' });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
     <Modal title={title} wide={items.length > 1} onClose={onClose}
       sub="Share these privately. They are shown only once, and each person chooses their own password at first sign in."
-      footer={<><button className="btn btn-ghost" onClick={copy}><Icon name="copy" size={15} />{copied ? 'Copied' : items.length > 1 ? 'Copy all' : 'Copy password'}</button>
+      footer={<>{copyFailed && <span className="mr-auto text-xs font-medium text-coral" role="status">Copy failed — please select the passwords and copy manually.</span>}<button className="btn btn-ghost" onClick={copy}><Icon name="copy" size={15} />{copied ? 'Copied' : items.length > 1 ? 'Copy all' : 'Copy password'}</button>
         {items.length > 1 && <button className="btn btn-ghost" onClick={save}><Icon name="download" size={15} />Download CSV</button>}
         <button className="btn btn-primary" onClick={onClose}>Done</button></>}>
       <div className="table-wrap rounded border border-line">
@@ -380,23 +397,32 @@ export default function People() {
   const [confirm, setConfirm] = useState<null | { title: string; body: string; action: string; danger?: boolean; run: () => void }>(null);
   const [ns, setNs] = useState({ name: '', startTime: '09:00', endTime: '18:00', breakMinutes: 60, graceMinutes: 10, workingDays: [1, 2, 3, 4, 5] });
 
+  const loadSeq = useRef(0);
   const load = useCallback(() => {
+    const mine = ++loadSeq.current;
+    const stale = () => loadSeq.current !== mine;
     // Normalise defensively: legacy records may use fullName/isActive/ADMIN or lack arrays.
     // A record without an id or any usable name is skipped rather than crashing the page.
     const normRef = (v: U['team']) => (v && typeof v === 'object' ? { _id: String((v as { _id?: unknown })._id ?? ''), name: String((v as { name?: unknown }).name ?? '') } : null);
-    api<{ users: U[] }>('/users').then((r) => setUsers(arr<any>(r?.users).flatMap((u) => {
+    api<{ users: U[] }>('/users').then((r) => { if (stale()) return; setErr(''); setUsers(arr<any>(r?.users).flatMap((u) => {
       if (!u?._id) return [];
       const role = String(u.role ?? '').toLowerCase().replace(/[-\s]/g, '_');
       return [{ _id: String(u._id), name: String(u.name || u.fullName || String(u.email ?? '').split('@')[0] || 'Unnamed'), email: String(u.email ?? ''), role: (role === 'admin' || role === 'team_head' ? role : 'employee') as U['role'], designation: u.designation, active: typeof u.active === 'boolean' ? u.active : u.isActive !== false, team: normRef(u.team), shift: normRef(u.shift) }];
-    }))).catch((e) => setErr(message(e)));
-    api<{ teams: T[] }>('/teams').then((r) => setTeams(arr<any>(r?.teams).filter((t) => t?._id).map((t) => {
+    })); }).catch((e) => { if (!stale()) setErr(message(e)); });
+    api<{ teams: T[] }>('/teams').then((r) => { if (stale()) return; setTeams(arr<any>(r?.teams).filter((t) => t?._id).map((t) => {
       const people = arr<any>(t.people).filter((p) => p?._id).map((p) => ({ _id: String(p._id), name: String(p.name || p.fullName || String(p.email ?? '').split('@')[0] || 'Unnamed'), email: String(p.email ?? ''), designation: String(p.designation ?? ''), role: String(p.role ?? 'employee') }));
       return { _id: String(t._id), name: String(t.name || 'Unnamed team'), description: t.description ?? '', color: typeof t.color === 'string' && /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#4338CA', head: t.head && typeof t.head === 'object' && t.head._id ? { _id: String(t.head._id), name: String(t.head.name || t.head.fullName || 'Unnamed') } : null, people, members: typeof t.members === 'number' ? t.members : people.length };
-    }))).finally(() => setReady(true)).catch((e) => setErr(message(e)));
-    api<{ shifts: S[] }>('/shifts').then((r) => setShifts(arr<any>(r?.shifts).filter((s) => s?._id).map((s) => ({ _id: String(s._id), name: String(s.name || 'Shift'), startTime: String(s.startTime || '09:00'), endTime: String(s.endTime || '18:00'), breakMinutes: typeof s.breakMinutes === 'number' ? s.breakMinutes : Number(s.breakDurationMinutes ?? 60), graceMinutes: typeof s.graceMinutes === 'number' ? s.graceMinutes : Number(s.lateThresholdMinutes ?? 10), workingDays: arr<number>(s.workingDays).length ? arr<number>(s.workingDays) : arr<number>(s.workDays).length ? arr<number>(s.workDays) : [1, 2, 3, 4, 5] })))).catch(() => {});
+    })); }).finally(() => { if (!stale()) setReady(true); }).catch((e) => { if (!stale()) setErr(message(e)); });
+    api<{ shifts: S[] }>('/shifts').then((r) => { if (stale()) return; setShifts(arr<any>(r?.shifts).filter((s) => s?._id).map((s) => ({ _id: String(s._id), name: String(s.name || 'Shift'), startTime: String(s.startTime || '09:00'), endTime: String(s.endTime || '18:00'), breakMinutes: typeof s.breakMinutes === 'number' ? s.breakMinutes : Number(s.breakDurationMinutes ?? 60), graceMinutes: typeof s.graceMinutes === 'number' ? s.graceMinutes : Number(s.lateThresholdMinutes ?? 10), workingDays: arr<number>(s.workingDays).length ? arr<number>(s.workingDays) : arr<number>(s.workDays).length ? arr<number>(s.workDays) : [1, 2, 3, 4, 5] }))); }).catch(() => {});
   }, []);
   useEffect(load, [load]);
-  const say = (text: string) => { setToast(text); setTimeout(() => setToast((t) => (t === text ? '' : t)), 2600); };
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+  const say = (text: string) => {
+    setToast(text);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 2600);
+  };
   const run = async (fn: () => Promise<unknown>, done?: string) => { setErr(''); try { await fn(); load(); if (done) say(done); } catch (e) { setErr(message(e, 'Failed')); } };
   const patch = (id: string, body: object, done = 'Saved') => run(() => api(`/users/${id}`, { method: 'PATCH', body }), done);
   const patchTeam = (id: string, body: object) => run(() => api(`/teams/${id}`, { method: 'PATCH', body }), 'Team updated');

@@ -89,9 +89,19 @@ if (existsSync(dist)) {
 }
 
 const onError: ErrorRequestHandler = (err, _req, res, _next) => {
+  // An error mid-stream (e.g. while writing an xlsx/PDF download) cannot be
+  // answered with a second JSON body — just end the response.
+  if (res.headersSent) return void res.end();
   if (err instanceof HttpError) return void res.status(err.status).json({ message: err.message });
   if (err?.code === 11000) return void res.status(409).json({ message: 'That already exists' });
   if (err?.type === 'entity.parse.failed') return void res.status(400).json({ message: 'Invalid request body' });
+  if (err?.type === 'entity.too.large') return void res.status(413).json({ message: 'That request is too large' });
+  // Body-parser and friends carry their HTTP status on the error; honour
+  // client errors instead of misreporting them as server failures.
+  const status = (err as { status?: unknown; statusCode?: unknown })?.status ?? (err as { statusCode?: unknown })?.statusCode;
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    return void res.status(status).json({ message: (err as Error).message || 'Bad request' });
+  }
   console.error(err);
   res.status(500).json({ message: 'Something went wrong on the server' });
 };

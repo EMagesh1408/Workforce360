@@ -7,6 +7,14 @@ export class ApiError extends Error { constructor(public status: number, message
 // after a write.
 const inflight = new Map<string, Promise<any>>();
 const cache = new Map<string, { at: number; ttl: number; val: any }>();
+// Bumped on every mutation. A GET that started before a mutation must not
+// write its (now stale) result into the cache when it eventually resolves.
+let generation = 0;
+
+/** Dispatched when the server says the session is gone (401). AuthProvider
+ *  listens and sends the user back to Login instead of leaving a zombie UI
+ *  where every page silently fails against stale data. */
+export const SESSION_EXPIRED_EVENT = 'wf:session-expired';
 
 async function request<T>(path: string, opts: { method?: string; body?: unknown }): Promise<T> {
   let res: Response;
@@ -21,6 +29,10 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown 
     throw new ApiError(0, 'Cannot reach the server. Check your internet connection and try again.');
   }
   const data = await res.json().catch(() => null);
+  if (res.status === 401 && path !== '/auth/me' && path !== '/auth/login') {
+    cache.clear();
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
   if (!res.ok) throw new ApiError(res.status, data?.message || (res.status >= 500 ? 'The server had a problem. Please try again.' : 'Something went wrong'));
   // A healthy reply is always JSON. Anything else means the API address is wrong or the server is starting up.
   if (data === null || typeof data !== 'object') throw new ApiError(502, 'The server sent an unexpected reply. Please try again in a moment.');
@@ -32,13 +44,22 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; cacheTtl?: number } = {}): Promise<T> {
   const method = opts.method ?? 'GET';
   if (method !== 'GET') {
+    generation += 1;
     cache.clear();
-    return request<T>(path, opts);
+    try {
+      return await request<T>(path, opts);
+    } finally {
+      // A GET that started during the mutation may still resolve afterwards;
+      // bumping again stops it being cached as if it were post-mutation data.
+      generation += 1;
+      cache.clear();
+    }
   }
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < hit.ttl) return hit.val as T;
   const pending = inflight.get(path);
   if (pending) return pending;
+  const startedAtGeneration = generation;
   const p = (async () => {
     try {
       return await request<T>(path, opts);
@@ -55,7 +76,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     }
   })()
     .then((v) => {
-      if (opts.cacheTtl) cache.set(path, { at: Date.now(), ttl: opts.cacheTtl, val: v });
+      if (opts.cacheTtl && generation === startedAtGeneration) cache.set(path, { at: Date.now(), ttl: opts.cacheTtl, val: v });
       return v;
     })
     .finally(() => inflight.delete(path));
@@ -71,8 +92,11 @@ export async function download(path: string, filename: string) {
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).message || 'Download failed');
   const url = URL.createObjectURL(await res.blob());
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  // Revoking synchronously can cancel the download in some browsers before it starts.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export type Me = {

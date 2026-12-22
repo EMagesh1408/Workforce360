@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, list } from '../api';
 import { Icon } from '../components/icons';
@@ -12,7 +12,17 @@ type Sort = 'name' | 'rate' | 'size';
 export default function Teams() {
   const [teams, setTeams] = useState<Team[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [f, setF] = useState<Filter>('all'); const [sort, setSort] = useState<Sort>('name');
-  useEffect(() => { const go = () => api('/dashboard', { cacheTtl: 30000 }).then((d) => setTeams(list<Team>(d.overview?.teams))).catch((e) => setErr(e.message)); go(); const t = setInterval(() => { if (!document.hidden) go(); }, 60000); return () => clearInterval(t); }, []);
+  const seq = useRef(0);
+  useEffect(() => {
+    const go = () => {
+      const mine = ++seq.current;
+      api('/dashboard', { cacheTtl: 30000 })
+        .then((d) => { if (seq.current === mine) { setTeams(list<Team>(d.overview?.teams)); setErr(''); } })
+        .catch((e) => { if (seq.current === mine) setErr(e.message); });
+    };
+    go(); const t = setInterval(() => { if (!document.hidden) go(); }, 60000);
+    return () => { clearInterval(t); seq.current += 1; };
+  }, []);
 
   const counts = useMemo(() => ({
     nohead: teams?.filter((t) => !t.head).length ?? 0,

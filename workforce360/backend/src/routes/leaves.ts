@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
-  allTeams, decideLeave, insertLeave, leaveById, leaveList, leaveOverlap,
-  listUsers, teamById, updateLeave, userById,
+  allTeams, cancelLeave, decideLeave, insertLeave, leaveById, leaveList, leaveOverlap,
+  listUsers, teamById, userById,
 } from '../db.js';
 import { LEAVE_TYPES } from '../types.js';
 import { requireRole } from '../middleware/auth.js';
@@ -48,6 +48,8 @@ leavesRouter.get('/', async (req, res) => {
     types: q.type ? [q.type] : undefined,
     toGte: q.from,
     fromLte: q.to,
+    // Explicit: the default cap would silently drop older requests from the list.
+    limit: 10000,
   });
 
   const people = leaves.length ? await listUsers({ ids: [...new Set(leaves.map((l) => l.user_id))] }) : [];
@@ -132,6 +134,13 @@ leavesRouter.patch('/:id/decision', async (req, res) => {
     );
   }
 
+  // Recheck overlap at decision time: two overlapping pending requests can
+  // both exist (check-then-insert at apply time races), but both must not
+  // end up approved.
+  if (body.status === 'approved' && await leaveOverlap(leave.user_id, ['approved'], leave.from_date, leave.to_date)) {
+    throw new HttpError(409, 'This leave overlaps leave that is already approved for this person');
+  }
+
   // Filtering on "pending" stops two requests deciding the same leave.
   const updated = await decideLeave(leave.id, { status: body.status, decisionNote: body.note, decidedBy: req.user.id, decidedAt: new Date() });
   if (!updated) throw new HttpError(409, 'This request has already been handled');
@@ -145,11 +154,14 @@ leavesRouter.patch('/:id/decision', async (req, res) => {
 });
 
 leavesRouter.patch('/:id/cancel', async (req, res) => {
-  const leave = await leaveList({ userId: req.user.id }).then((rows) => rows.find((l) => l.id === idParam(req.params.id)) ?? null);
-  if (!leave) throw new HttpError(404, 'Leave request not found');
+  // Fetch by id (not a capped list scan, which could 404 an older leave),
+  // then cancel conditionally so a racing decision is never overwritten.
+  const leave = await leaveById(idParam(req.params.id));
+  if (!leave || leave.user_id !== req.user.id) throw new HttpError(404, 'Leave request not found');
   const allowed = leave.status === 'pending' || (leave.status === 'approved' && leave.from_date > today());
   if (!allowed) throw new HttpError(409, 'This leave can no longer be cancelled');
-  const updated = await updateLeave(leave.id, { status: 'cancelled' });
+  const updated = await cancelLeave(leave.id);
+  if (!updated) throw new HttpError(409, 'This leave can no longer be cancelled');
   let who: string[] = await adminIds();
   if (req.user.role === 'employee' && req.user.team) {
     const team = await teamById(req.user.team);

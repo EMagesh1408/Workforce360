@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { logSecurity, updateUser, userByEmail, userById } from '../db.js';
+import { bumpTokenVersion, logSecurity, updateUser, userByEmail, userById } from '../db.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
 import { HttpError, parse, password } from '../utils/http.js';
 import { headedTeam } from '../utils/scope.js';
@@ -57,8 +57,13 @@ authRouter.post('/login', loginLimiter, async (req, res) => {
   res.json({ user: await profile(found) });
 });
 
-authRouter.post('/logout', async (req, res) => {
-  logSecurity('logout', { userId: (req as Request & { user?: AppUser }).user?.id ?? null, ip: clientIp(req) });
+authRouter.post('/logout', requireAuth, async (req, res) => {
+  // Audit the real user and bump token_version, so a copied cookie stops
+  // working immediately instead of staying valid for its whole lifetime.
+  // (requireAuth only — a must-change-password user can still sign out;
+  // an already-expired session 401s here and the client proceeds anyway.)
+  await bumpTokenVersion(req.user.id);
+  logSecurity('logout', { userId: req.user.id, email: req.user.email, ip: clientIp(req) });
   clearSession(res);
   res.json({ ok: true });
 });
@@ -74,11 +79,12 @@ authRouter.post('/change-password', requireAuth, loginLimiter, async (req, res) 
     throw new HttpError(400, 'Current password is incorrect');
   }
   if (body.currentPassword === body.newPassword) throw new HttpError(400, 'Choose a different password');
-  const updated = await updateUser(user.id, {
+  await updateUser(user.id, {
     passwordHash: await bcrypt.hash(body.newPassword, 12),
     mustChangePassword: false,
-    tokenVersion: user.tokenVersion + 1, // signs out other devices
   });
+  // Atomic $inc (not read+1) so a racing reset cannot be lost; signs out other devices.
+  const updated = (await bumpTokenVersion(user.id)) ?? (await userById(user.id))!;
   logSecurity('password_changed', { userId: user.id, email: user.email, ip: clientIp(req) });
   setSession(res, updated!);
   res.json({ user: await profile(updated!) });

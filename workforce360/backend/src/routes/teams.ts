@@ -56,9 +56,32 @@ export async function assignHead(teamId: string, headId: string | null) {
   if (next) {
     await clearHeadForUser(next.id);
     await updateUser(next.id, { role: 'team_head', team: teamId });
-    await notify([next.id], { type: 'people', title: 'You are now a team head', message: `You lead ${team.name}` });
   }
   await updateTeam(teamId, { head: next?.id ?? null });
+  // Notify last, after the headship is fully recorded.
+  if (next) await notify([next.id], { type: 'people', title: 'You are now a team head', message: `You lead ${team.name}` });
+}
+
+/**
+ * Validate membership/head eligibility BEFORE any write in the multi-write
+ * endpoints below. Previously insertTeam()/updateTeam() ran first, so a
+ * rejected member list left a half-created team (and retrying the same name
+ * then failed on the unique index).
+ */
+async function assertMembersAssignable(add: string[] = []) {
+  if (!add.length) return;
+  const people = await listUsers({ ids: add });
+  if (people.length !== new Set(add).size || people.some((p) => !p.active || p.role === 'admin')) {
+    throw new HttpError(400, 'Teams can only include active employees and team heads');
+  }
+}
+
+async function assertHeadAssignable(headId?: string | null) {
+  if (!headId) return;
+  const next = await userById(headId);
+  if (!next || !next.active || next.role === 'admin') {
+    throw new HttpError(400, 'The team head must be an active employee, not an admin');
+  }
 }
 
 /**
@@ -67,10 +90,8 @@ export async function assignHead(teamId: string, headId: string | null) {
  */
 async function changeMembers(teamId: string, add: string[] = [], remove: string[] = []) {
   if (add.length) {
+    await assertMembersAssignable(add);
     const people = await listUsers({ ids: add });
-    if (people.length !== new Set(add).size || people.some((p) => !p.active || p.role === 'admin')) {
-      throw new HttpError(400, 'Teams can only include active employees and team heads');
-    }
     for (const person of people) {
       if (person.team === teamId) continue;
       if (person.role === 'team_head') {
@@ -96,6 +117,8 @@ async function changeMembers(teamId: string, add: string[] = [], remove: string[
 
 teamsRouter.post('/', requireRole('admin'), async (req, res) => {
   const { head, members, addMembers: _a, removeMembers: _r, ...body } = parse(schema, req.body);
+  await assertMembersAssignable(members);
+  await assertHeadAssignable(head);
   const team = await insertTeam(body);
   await changeMembers(team.id, members);
   if (head) await assignHead(team.id, head);
@@ -162,6 +185,9 @@ teamsRouter.post('/build', requireRole('admin'), async (req, res) => {
   }
   await assertShift(b.shift);
   await assertNewPeople([...(b.newHead ? [b.newHead] : []), ...(b.newMembers ?? [])]);
+  // Existing members/head are validated before the team or any user is created.
+  await assertMembersAssignable(b.members);
+  await assertHeadAssignable(b.head);
 
   const { head, newHead, members, newMembers, shift: _shift, ...fields } = b;
   const team = await insertTeam(fields);
@@ -215,6 +241,9 @@ teamsRouter.post('/:id/people', requireRole('admin', 'team_head'), async (req, r
 teamsRouter.patch('/:id', requireRole('admin'), async (req, res) => {
   const id = idParam(req.params.id);
   const { head, members: _m, addMembers, removeMembers, ...body } = parse(schema.partial(), req.body);
+  // Validate first: a rejected membership/head change must not persist the rename.
+  await assertMembersAssignable(addMembers);
+  if (head !== undefined) await assertHeadAssignable(head);
   const updated = await updateTeam(id, body);
   if (!updated) throw new HttpError(404, 'Team not found');
   await changeMembers(id, addMembers, removeMembers);

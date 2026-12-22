@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import Admin from '../dashboard/Admin';
@@ -8,7 +8,15 @@ import Employee from '../dashboard/Employee';
 export default function Dashboard() {
   const { user } = useAuth();
   const [d, setD] = useState<any>(); const [err, setErr] = useState('');
-  const load = useCallback(() => { api('/dashboard', { cacheTtl: 30000 }).then(setD).catch((e) => setErr(e.message)); }, []);
+  const seq = useRef(0);
+  const load = useCallback(() => {
+    const mine = ++seq.current;
+    // Clear any earlier error on success — otherwise one transient failure
+    // (e.g. backend asleep) bricks this page even after the poll recovers.
+    api('/dashboard', { cacheTtl: 30000 })
+      .then((r) => { if (seq.current === mine) { setD(r); setErr(''); } })
+      .catch((e) => { if (seq.current === mine) setErr(e.message); });
+  }, []);
   useEffect(load, [load]);
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) load(); }, 60000); return () => clearInterval(t); }, [load]);
   if (err) return <p role="alert" className="text-coral">{err}</p>;

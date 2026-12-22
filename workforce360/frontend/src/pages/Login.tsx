@@ -92,6 +92,8 @@ export default function Login() {
   }, []);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [slow, setSlow] = useState(false);
   const [entering, setEntering] = useState<Me | null>(null);
+  const enterSafety = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (enterSafety.current) clearTimeout(enterSafety.current); }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(''); setBusy(true); setSlow(false);
@@ -105,7 +107,11 @@ export default function Login() {
       if (remember) localStorage.setItem('wf_email', email.trim()); else localStorage.removeItem('wf_email');
       setEntering(user);
       void api('/dashboard', { cacheTtl: 30000 }).catch(() => {}); // prefetch (cached) while the welcome animation plays
-      setTimeout(() => setUser(user), 2900); // let the 2.9s check -> vortex -> emblem sequence finish
+      // The cinematic reports completion via onDone (its own clock, incl. the
+      // shorter reduced-motion fade). This safety only fires if that never
+      // arrives, so the user can never be trapped behind the overlay.
+      if (enterSafety.current) clearTimeout(enterSafety.current);
+      enterSafety.current = setTimeout(() => setUser(user), 8000);
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Could not reach the server. Please try again in a moment.'); setBusy(false); }
     finally { clearTimeout(wake); setSlow(false); }
   }
@@ -214,7 +220,7 @@ export default function Login() {
         Designed and developed by <b className="font-semibold text-slate-700">Magesh Kumar E</b> · © {new Date().getFullYear()} Workforce360. All rights reserved.
       </footer>
 
-      {entering && <Suspense fallback={null}><Cinematic mode="welcome" text={`Welcome, ${(entering.name || '').split(' ')[0] || 'there'}`} sub="Opening your day" /></Suspense>}
+      {entering && <Suspense fallback={null}><Cinematic mode="welcome" text={`Welcome, ${(entering.name || '').split(' ')[0] || 'there'}`} sub="Opening your day" onDone={() => { if (enterSafety.current) clearTimeout(enterSafety.current); setUser(entering); }} /></Suspense>}
     </div>
   );
 }

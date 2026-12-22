@@ -29,7 +29,9 @@ export default function Layout() {
   const [unread, setUnread] = useState(0);
   const [unseen, setUnseen] = useState(0);
   const [snoozeUntil, setSnoozeUntil] = useState(0);
+  const [remindTick, setRemindTick] = useState(0);
   const unseenRef = useRef(0);
+  const notifSeq = useRef(0); const pollSeq = useRef(0);
   const [installEvt, setInstallEvt] = useState<any>(null);
   useEffect(() => {
     const handler = (e: any) => { e.preventDefault(); setInstallEvt(e); };
@@ -37,14 +39,21 @@ export default function Layout() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  const load = useCallback(() => api<{ notifications: Note[]; unread: number; unseen: number }>('/notifications').then((r) => { unseenRef.current = r.unseen; setNotes(r.notifications); setUnread(r.unread); setUnseen(r.unseen); }).catch(() => {}), []);
+  const load = useCallback(() => {
+    const mine = ++notifSeq.current;
+    return api<{ notifications: Note[]; unread: number; unseen: number }>('/notifications')
+      .then((r) => { if (notifSeq.current !== mine) return; unseenRef.current = r.unseen; setNotes(r.notifications); setUnread(r.unread); setUnseen(r.unseen); })
+      .catch(() => {});
+  }, []);
   // The 20s poll asks for counts only (one light aggregation server-side);
   // the full list is fetched on open, and in the background when a new
   // unseen notification arrives so the panel is ready. Hidden tabs don't
   // poll at all — they only burned data/battery and kept Render busy.
   const pollCounts = useCallback(() => {
     if (document.hidden) return;
+    const mine = ++pollSeq.current;
     api<{ unread: number; unseen: number }>('/notifications?counts=1').then((r) => {
+      if (pollSeq.current !== mine) return;
       setUnread(r.unread); setUnseen(r.unseen);
       if (r.unseen > unseenRef.current) load();
       unseenRef.current = r.unseen;
@@ -59,13 +68,32 @@ export default function Layout() {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible); };
   }, [load, pollCounts]);
   useEffect(() => { setOpen(false); setMore(false); setMenu(false); }, [pathname]);
+  // Escape closes any open popover/sheet.
+  useEffect(() => {
+    if (!open && !menu && !more) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setMenu(false); setMore(false); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, menu, more]);
+  // Re-render exactly when a snoozed reminder expires (the 20s poll alone
+  // may be skipped while the tab is hidden, snoozing the banner forever).
+  useEffect(() => {
+    if (!snoozeUntil) return;
+    const ms = snoozeUntil - Date.now();
+    if (ms <= 0) return;
+    const t = setTimeout(() => setRemindTick((x) => x + 1), ms + 50);
+    return () => clearTimeout(t);
+  }, [snoozeUntil]);
+  void remindTick; // re-evaluates showReminder below when it changes
   useEffect(() => { document.title = unseen > 0 ? `(${unseen}) Workforce360` : 'Workforce360'; }, [unseen]);
 
   /** Opening the list counts as seeing it: the dashboard reminder banner stops. */
   async function togglePanel() {
     const next = !open; setOpen(next); setMore(false);
     if (next) await load(); // fresh list each time the panel opens
-    if (next && unseen > 0) { setUnseen(0); unseenRef.current = 0; await api('/notifications/seen', { method: 'POST' }).catch(() => {}); load(); }
+    // Read the ref (updated by load) rather than the render-scope `unseen`,
+    // which is stale by the time the await above resolves.
+    if (next && unseenRef.current > 0) { setUnseen(0); unseenRef.current = 0; await api('/notifications/seen', { method: 'POST' }).catch(() => {}); load(); }
   }
   async function installApp() {
     const ev = installEvt as { prompt: () => void; userChoice: Promise<{ outcome: string }> } | null;
@@ -74,10 +102,23 @@ export default function Layout() {
     await ev.userChoice.catch(() => undefined);
     setInstallEvt(null); setMenu(false); setMore(false);
   }
+  // Sign-out completes only when BOTH the API call has settled AND the bye
+  // animation has finished, with a hard safety cap so a slow/waking backend
+  // can never leave an invisible overlay trapping clicks and scroll.
+  const logoutApiDone = useRef(false);
+  const logoutAnimDone = useRef(false);
+  const logoutSafety = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (logoutSafety.current) clearTimeout(logoutSafety.current); }, []);
+  const finishLogout = () => { if (logoutSafety.current) clearTimeout(logoutSafety.current); setUser(null); };
   async function logout() {
-    setLeaving(true);
+    if (leaving) return;
+    setLeaving(true); setMenu(false); setMore(false);
+    logoutApiDone.current = false; logoutAnimDone.current = false;
+    if (logoutSafety.current) clearTimeout(logoutSafety.current);
+    logoutSafety.current = setTimeout(finishLogout, 6000);
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
-    setTimeout(() => { setUser(null); }, 2100);
+    logoutApiDone.current = true;
+    if (logoutAnimDone.current) finishLogout();
   }
   if (!user) return null;
   const staff = user.role !== 'employee'; const admin = user.role === 'admin';
@@ -178,11 +219,11 @@ export default function Layout() {
               <button className="fixed inset-0 z-30 cursor-default" aria-label="Close notifications" tabIndex={-1} onClick={() => setOpen(false)} />
               <div className="fixed sm:absolute z-40 inset-x-3 sm:inset-x-auto top-[4.5rem] sm:top-12 sm:right-0 sm:w-[24rem] max-h-[70vh] overflow-auto rounded-2xl bg-white border border-line shadow-2xl p-2 fade">
                 <div className="flex justify-between items-center px-2 py-1.5"><b className="text-sm">Notifications</b>
-                  <button className="text-sm text-brass-dark font-semibold hover:underline underline-offset-2" onClick={async () => { await api('/notifications/read-all', { method: 'POST' }); load(); }}>Mark all read</button></div>
+                  <button className="text-sm text-brass-dark font-semibold hover:underline underline-offset-2" onClick={async () => { try { await api('/notifications/read-all', { method: 'POST' }); } catch { /* reload below resyncs counts */ } load(); }}>Mark all read</button></div>
                 {notes.length === 0 && <p className="text-sm text-slate p-4 text-center">You are all caught up.</p>}
                 {notes.map((n) => (
                   <button key={n._id} className={`block w-full text-left rounded-xl p-3 text-sm transition hover:bg-slate-50 ${n.read ? '' : 'bg-brass/10 ring-1 ring-brass/20'}`}
-                    onClick={async () => { await api(`/notifications/${n._id}/read`, { method: 'POST' }); setOpen(false); load(); if (n.link) nav(n.link); }}>
+                    onClick={async () => { try { await api(`/notifications/${n._id}/read`, { method: 'POST' }); } catch { load(); return; } setOpen(false); load(); if (n.link) nav(n.link); }}>
                     <span className="flex justify-between gap-3"><b>{n.title}</b><span className="text-[11px] text-slate shrink-0">{ago(n.createdAt)}</span></span><span className="text-slate block mt-0.5 leading-relaxed">{n.message}</span>
                   </button>
                 ))}
@@ -209,7 +250,7 @@ export default function Layout() {
 
       {more && (<>
         <button className="lg:hidden fixed inset-0 z-30 bg-navy/50 backdrop-blur-[2px] fade cursor-default" aria-label="Close menu" tabIndex={-1} onClick={() => setMore(false)} />
-        <div className="lg:hidden fixed z-40 inset-x-3 bottom-24 rounded-3xl sidebar-bg text-white border border-white/10 shadow-2xl p-3 rise" role="menu">
+        <div className="lg:hidden fixed z-40 inset-x-3 bottom-24 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-3xl sidebar-bg text-white border border-white/10 shadow-2xl p-3 rise" role="menu">
           <div className="flex items-center gap-3 px-2 pb-3 mb-2 border-b border-white/10"><Avatar name={user.name} color="#5F68C3" /><div className="min-w-0"><p className="font-semibold truncate">{user.name}</p><p className="text-xs text-[#9BA3CC] truncate">{roleLabel[user.role] ?? user.role}{user.headedTeam ? ` · ${user.headedTeam.name}` : ''}</p></div></div>
           {[...items.filter((i) => !i.main), { to: '/password', label: 'Change password', icon: 'key', main: false }].map((i) => (
             <NavLink key={i.to} to={i.to} role="menuitem" className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium transition ${isActive ? 'bg-white/10 text-white ring-1 ring-white/15' : 'text-[#C7CDF2] hover:bg-white/5 hover:text-white'}`}><span className="text-brass-light"><Icon name={i.icon} size={19} /></span>{i.label}</NavLink>))}
@@ -221,7 +262,7 @@ export default function Layout() {
         {items.filter((i) => i.main).map((i) => <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => tab({ isActive: isActive && !more })}><Icon name={i.icon} size={21} /><span className="truncate max-w-full px-0.5">{i.to === '/' ? 'Home' : i.label}</span></NavLink>)}
         <button className={tab({ isActive: more || moreActive })} aria-expanded={more} onClick={() => { setMore(!more); setOpen(false); }}><Icon name="menu" size={21} />More</button>
       </nav>
-      {leaving && <Suspense fallback={null}><Cinematic mode="bye" text={`See you tomorrow, ${(user.name || '').split(' ')[0] || 'there'}`} sub="Signing you out securely" /></Suspense>}
+      {leaving && <Suspense fallback={null}><Cinematic mode="bye" text={`See you tomorrow, ${(user.name || '').split(' ')[0] || 'there'}`} sub="Signing you out securely" onDone={() => { logoutAnimDone.current = true; if (logoutApiDone.current) finishLogout(); }} /></Suspense>}
     </div>
   );
 }

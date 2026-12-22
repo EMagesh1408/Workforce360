@@ -203,6 +203,19 @@ export async function updateUser(id: string, patch: Record<string, unknown>): Pr
   return row ? toAppUser(row) : null;
 }
 
+/**
+ * Atomically increment token_version ($inc) and return the fresh user.
+ * Read-modify-write increments can lose a race: a password reset and a
+ * password change happening together would both write the same `v + 1`,
+ * leaving the just-changed session valid when the reset meant to kill it.
+ */
+export async function bumpTokenVersion(id: string): Promise<AppUser | null> {
+  const row = await run(async () => toRow<UserRow | null>(
+    await User.findOneAndUpdate({ _id: id }, { $inc: { token_version: 1 } }, { returnDocument: 'after' }).lean(),
+  ));
+  return row ? toAppUser(row) : null;
+}
+
 export async function emailsInUse(emails: string[]): Promise<string[]> {
   if (!emails.length) return [];
   return run(async () => User.distinct('email', { email: { $in: emails } }));
@@ -301,6 +314,23 @@ export async function insertAttendance(r: {
 export async function updateAttendance(id: string, patch: Record<string, unknown>): Promise<AttendanceRow | null> {
   return updateReturning<AttendanceRow>(Attendance, { _id: id }, snakePatch(patch, ATT_PATCH));
 }
+
+/** Check-out only if the record is still open — a double tap cannot overwrite the first check-out. */
+export async function closeOpenAttendance(id: string, patch: Record<string, unknown>): Promise<AttendanceRow | null> {
+  return updateReturning<AttendanceRow>(Attendance, { _id: id, check_out: null }, snakePatch(patch, ATT_PATCH));
+}
+
+/** Apply a patch and append one correction atomically ($push), so concurrent corrections never drop entries. */
+export async function updateAttendanceWithCorrection(id: string, patch: Record<string, unknown>, correction: Correction): Promise<AttendanceRow | null> {
+  const { corrections: _drop, ...rest } = patch;
+  const set = snakePatch(rest, ATT_PATCH);
+  return run(async () => {
+    const doc = await Attendance
+      .findOneAndUpdate({ _id: id }, { $set: set, $push: { corrections: correction } }, { returnDocument: 'after', runValidators: true })
+      .lean();
+    return doc ? toRow<AttendanceRow>(doc) : null;
+  });
+}
 export async function attList(opts: { userIds?: string[] | null; userId?: string; from?: string; to?: string; date?: string; statusesNe?: string; limit?: number }): Promise<AttendanceRow[]> {
   const filter: Record<string, unknown> = {};
   if (opts.userIds) filter.user_id = { $in: opts.userIds };
@@ -347,6 +377,11 @@ export async function updateLeave(id: string, patch: Record<string, unknown>): P
 export async function decideLeave(id: string, patch: Record<string, unknown>): Promise<LeaveRow | null> {
   return updateReturning<LeaveRow>(Leave, { _id: id, status: 'pending' }, snakePatch(patch, LEAVE_PATCH));
 }
+
+/** Cancel only from pending/approved — a racing decision in between can never be overwritten back to cancelled. */
+export async function cancelLeave(id: string): Promise<LeaveRow | null> {
+  return updateReturning<LeaveRow>(Leave, { _id: id, status: { $in: ['pending', 'approved'] } }, { status: 'cancelled' });
+}
 export async function leaveList(opts: { userIds?: string[] | null; userId?: string; statuses?: string[]; types?: string[]; from?: string; to?: string; fromLte?: string; toGte?: string; limit?: number }): Promise<LeaveRow[]> {
   const filter: Record<string, unknown> = {};
   if (opts.userIds) filter.user_id = { $in: opts.userIds };
@@ -376,6 +411,16 @@ export async function insertWork(w: { userId: string; date: string; assignment?:
 export async function updateWork(id: string, patch: Record<string, unknown>): Promise<WorkRow | null> {
   const map = { assignment: 'assignment', assignedBy: 'assigned_by', status: 'status', comments: 'comments' };
   return updateReturning<WorkRow>(WorkEntry, { _id: id }, snakePatch(patch, map));
+}
+
+/** Append a comment atomically ($push) — concurrent comments can no longer overwrite each other. */
+export async function appendWorkComment(id: string, comment: WorkComment): Promise<WorkRow | null> {
+  return run(async () => {
+    const doc = await WorkEntry
+      .findOneAndUpdate({ _id: id }, { $push: { comments: comment } }, { returnDocument: 'after', runValidators: true })
+      .lean();
+    return doc ? toRow<WorkRow>(doc) : null;
+  });
 }
 export async function workList(opts: { userIds?: string[] | null; from?: string; to?: string; date?: string; assignedOnly?: boolean }): Promise<WorkRow[]> {
   const filter: Record<string, unknown> = {};

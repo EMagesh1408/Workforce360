@@ -31,7 +31,7 @@ export default function Reports() {
         {(['csv', 'xlsx', 'pdf'] as const).map((f) => <button key={f} className="btn btn-ghost" onClick={() => save(f)}>{f === 'xlsx' ? 'Excel' : f.toUpperCase()}</button>)}</div></Card>
       <ErrorNote message={err} />
       <Card className="table-wrap mt-3">{!data ? null : data.rows.length === 0 ? <Empty>No records for this period.</Empty> :
-        <table className="t"><thead><tr>{data.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead><tbody>{data.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>}</Card>
+        <table className="t"><thead><tr>{data.columns.map((c, i) => <th key={`${c}-${i}`}>{c}</th>)}</tr></thead><tbody>{data.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>}</Card>
     </>
   );
 }

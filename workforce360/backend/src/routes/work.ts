@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { insertWork, teamById, updateWork, userById, workByUserDate, type WorkRow } from '../db.js';
+import { appendWorkComment, insertWork, teamById, updateWork, userById, workByUserDate, type WorkRow } from '../db.js';
 import { WORK_STATUSES } from '../types.js';
 import { HttpError, dateKey, objectId, parse } from '../utils/http.js';
 import { buildRegister } from '../utils/register.js';
@@ -29,7 +29,18 @@ async function loadTarget(req: Express.Request, userId: string, date: string) {
 }
 
 async function entryFor(target: AppUser, date: string): Promise<WorkRow> {
-  return (await workByUserDate(target.id, date)) ?? (await insertWork({ userId: target.id, date }));
+  const existing = await workByUserDate(target.id, date);
+  if (existing) return existing;
+  try {
+    return await insertWork({ userId: target.id, date });
+  } catch (x) {
+    // A concurrent request created it first (unique user+date): use theirs.
+    if (x instanceof HttpError && x.status === 409) {
+      const raced = await workByUserDate(target.id, date);
+      if (raced) return raced;
+    }
+    throw x;
+  }
 }
 
 /** Assign work and/or update its status for one person on one day. */
@@ -59,9 +70,20 @@ workRouter.put('/', async (req, res) => {
     patch.status = body.status;
     finalStatus = body.status;
   }
-  entry = entry
-    ? (Object.keys(patch).length ? await updateWork(entry.id, patch) : entry)
-    : await insertWork({ userId: target.id, date: body.date, ...patch } as never);
+  if (entry) {
+    entry = Object.keys(patch).length ? await updateWork(entry.id, patch) : entry;
+  } else {
+    try {
+      entry = await insertWork({ userId: target.id, date: body.date, ...patch } as never);
+    } catch (x) {
+      // Lost the create race: apply the patch to the winner's entry instead.
+      if (x instanceof HttpError && x.status === 409) {
+        const raced = await workByUserDate(target.id, body.date);
+        if (!raced) throw x;
+        entry = Object.keys(patch).length ? await updateWork(raced.id, patch) : raced;
+      } else throw x;
+    }
+  }
 
   if (assignmentChanged && finalAssignment && target.id !== req.user.id) {
     await notify([target.id], { type: 'attendance', title: 'New work assigned', message: `${req.user.name} assigned you work for ${body.date}: ${finalAssignment}`, link: '/' });
@@ -79,8 +101,8 @@ workRouter.post('/comment', async (req, res) => {
   if (!access.comment) throw new HttpError(403, 'You cannot comment on this');
   let entry = await entryFor(target, body.date);
   if (entry.comments.length >= 100) throw new HttpError(400, 'This day has too many comments');
-  const comments = [...entry.comments, { by: req.user.id, byName: req.user.name, text: body.text, at: new Date().toISOString() }];
-  entry = (await updateWork(entry.id, { comments }))!;
+  // $push append: concurrent comments (employee + head) can no longer overwrite each other.
+  entry = (await appendWorkComment(entry.id, { by: req.user.id, byName: req.user.name, text: body.text, at: new Date().toISOString() }))!;
 
   // Tell the other side: the person when someone else comments, otherwise whoever assigned the work or leads the team.
   let who: string | null = target.id;

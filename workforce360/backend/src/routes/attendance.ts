@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
-  allShifts, attByUserDate, attList, attOpenFor, insertAttendance, leaveList, leaveOverlap,
-  listUsers, teamById, updateAttendance, type AttendanceRow, type TeamRow,
+  allShifts, attByUserDate, attList, attOpenFor, closeOpenAttendance, insertAttendance, leaveList, leaveOverlap,
+  listUsers, teamById, updateAttendance, updateAttendanceWithCorrection, type AttendanceRow, type TeamRow,
 } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 import { HttpError, dateKey, objectId, parse, timeOfDay } from '../utils/http.js';
@@ -10,14 +10,16 @@ import { headedTeam, visibleUserIds } from '../utils/scope.js';
 import { markPermission, type Actor } from '../utils/rules.js';
 import { notify } from '../utils/notify.js';
 import { attendanceApi } from '../dto.js';
-import { DEFAULT_SHIFT, addDays, atTime, computeWork, now, shiftFor, shiftWindow, today, type ShiftRules } from '../utils/time.js';
+import { DEFAULT_SHIFT, addDays, atTime, computeWork, datesBetween, now, shiftFor, shiftWindow, today, type ShiftRules } from '../utils/time.js';
 import type { AppUser } from '../types.js';
 
 export const attendanceRouter = Router();
 
 const HOUR = 3600 * 1000;
 
-const findOpen = (user: AppUser) => attOpenFor(user.id, new Date(Date.now() - 20 * HOUR).toISOString());
+// 48h lookback: shifts may legally run up to just under 24h, so a 20h window
+// stranded long-shift check-ins (canCheckIn true, check-out impossible).
+const findOpen = (user: AppUser) => attOpenFor(user.id, new Date(Date.now() - 48 * HOUR).toISOString());
 
 export async function todayState(user: AppUser) {
   const open = await findOpen(user);
@@ -47,7 +49,15 @@ attendanceRouter.post('/check-in', requireRole('employee', 'team_head'), async (
   }
 
   const checkIn = at.toJSDate();
-  const record = await insertAttendance({ userId: req.user.id, date, checkIn, ...computeWork(date, shift, checkIn, null) });
+  let record;
+  try {
+    record = await insertAttendance({ userId: req.user.id, date, checkIn, ...computeWork(date, shift, checkIn, null) });
+  } catch (x) {
+    // Lost a same-day double-tap race against the unique (user, date) index:
+    // say so plainly instead of the generic duplicate message.
+    if (x instanceof HttpError && x.status === 409) throw new HttpError(409, 'You are already checked in');
+    throw x;
+  }
   res.status(201).json({ record: attendanceApi(record) });
 });
 
@@ -55,10 +65,12 @@ attendanceRouter.post('/check-out', requireRole('employee', 'team_head'), async 
   const record = await findOpen(req.user);
   if (!record) throw new HttpError(409, 'There is no open check-in. Ask your admin to correct a missed day');
   const checkOut = new Date();
-  const updated = await updateAttendance(record.id, {
+  // Conditional on still-open: a double submit cannot overwrite the first check-out.
+  const updated = await closeOpenAttendance(record.id, {
     checkOut,
     ...computeWork(record.date, await shiftFor(req.user), new Date(record.check_in!), checkOut),
   });
+  if (!updated) throw new HttpError(409, 'You have already checked out');
   res.json({ record: attendanceApi(updated!) });
 });
 
@@ -76,9 +88,16 @@ attendanceRouter.get('/', async (req, res) => {
 
   const people = ids ? await listUsers({ ids }) : await listUsers();
   const nameById = new Map(people.map((p) => [p.id, p.name]));
+  const from = q.from ?? addDays(today(), -30);
+  const to = q.to ?? today();
+  if (to < from) throw new HttpError(400, 'The end date is before the start date');
+  const dayCount = datesBetween(from, to).length;
   const records = await attList({
     userIds: ids, userId: q.user,
-    from: q.from ?? addDays(today(), -30), to: q.to ?? today(),
+    from, to,
+    // One row per person per day at most: size the limit to the request so
+    // busy periods are never silently truncated at the default cap.
+    limit: Math.max(1000, people.length * Math.max(dayCount, 1)),
   });
   res.json({
     records: records.map((r) => attendanceApi(r, { _id: r.user_id, name: nameById.get(r.user_id) ?? '' })),
@@ -112,17 +131,19 @@ attendanceRouter.put('/correct', requireRole('admin'), async (req, res) => {
   const checkIn = inAt.toJSDate();
   const checkOut = outAt?.toJSDate() ?? null;
   const existing = await attByUserDate(user.id, body.date);
-  const corrections = [...(existing?.corrections ?? []), {
+  const correction = {
     by: req.user.id,
     at: new Date().toISOString(),
     reason: body.reason,
     previousCheckIn: existing?.check_in ?? null,
     previousCheckOut: existing?.check_out ?? null,
-  }];
+  };
   const calc = computeWork(body.date, shift, checkIn, checkOut);
+  // Recorded as an admin correction (not a self check-in), with the audit
+  // entry appended atomically so concurrent corrections are never lost.
   const record = existing
-    ? await updateAttendance(existing.id, { checkIn, checkOut, ...calc, corrections })
-    : await insertAttendance({ userId: user.id, date: body.date, checkIn, checkOut, ...calc, corrections });
+    ? await updateAttendanceWithCorrection(existing.id, { checkIn, checkOut, ...calc, source: 'admin', markedBy: req.user.id }, correction)
+    : await insertAttendance({ userId: user.id, date: body.date, checkIn, checkOut, ...calc, source: 'admin', markedBy: req.user.id, corrections: [correction] });
 
   await notify([user.id], {
     type: 'attendance',
@@ -217,7 +238,9 @@ attendanceRouter.post('/mark', requireRole('admin', 'team_head'), async (req, re
   const saved: string[] = [];
   const skipped: { name: string; reason: string }[] = [];
 
-  for (const e of body.entries) {
+  // One entry per person (last one wins): duplicates would double-count `saved`.
+  const entries = [...new Map(body.entries.map((e) => [e.user, e])).values()];
+  for (const e of entries) {
     const person = byId.get(e.user);
     if (!person) { skipped.push({ name: 'Someone', reason: 'not in this team' }); continue; }
     if (req.user.role === 'team_head' && person.id === req.user.id) { skipped.push({ name: person.name, reason: 'you cannot mark yourself' }); continue; }
@@ -259,11 +282,11 @@ attendanceRouter.post('/mark', requireRole('admin', 'team_head'), async (req, re
 
     const source = req.user.role === 'admin' ? 'admin' : 'lead';
     if (existing) {
-      const corrections = [...(existing.corrections ?? []), {
+      const correction = {
         by: req.user.id, at: new Date().toISOString(), reason: `Marked by ${req.user.name}`,
         previousCheckIn: existing.check_in ?? null, previousCheckOut: existing.check_out ?? null,
-      }];
-      await updateAttendance(existing.id, { checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id, corrections });
+      };
+      await updateAttendanceWithCorrection(existing.id, { checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id }, correction);
     } else {
       await insertAttendance({ userId: person.id, date: body.date, checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id });
     }

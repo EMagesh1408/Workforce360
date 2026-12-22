@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, download, fmtDay, fmtHours, fmtTime, isoToday } from '../api';
 import { useAuth } from '../auth';
 import { Badge, Card, Empty, ErrorNote, Label, StatusPill, WorkPill } from './ui';
@@ -28,11 +28,18 @@ export function Register({ mode, teams = [], reload, lockTeam }: { mode: Mode; t
   const [rows, setRows] = useState<RegRow[]>([]); const [err, setErr] = useState(''); const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
 
+  const seq = useRef(0);
   const load = useCallback(() => {
+    const mine = ++seq.current;
     const qs = new URLSearchParams({ from: f.from, to: f.to });
     if (f.team) qs.set('team', f.team);
     setLoading(true);
-    api<{ rows: RegRow[] }>(`/work/register?${qs}`).then((r) => { setRows(r.rows); setErr(''); }).catch((e) => setErr(e.message)).finally(() => setLoading(false));
+    // Ignore stale responses: changing dates quickly can otherwise show the
+    // previous range's rows under the new range's heading.
+    api<{ rows: RegRow[] }>(`/work/register?${qs}`)
+      .then((r) => { if (seq.current === mine) { setRows(r.rows); setErr(''); } })
+      .catch((e) => { if (seq.current === mine) setErr(e.message); })
+      .finally(() => { if (seq.current === mine) setLoading(false); });
   }, [f.from, f.to, f.team]);
   useEffect(load, [load]);
 
@@ -95,7 +102,7 @@ export function Register({ mode, teams = [], reload, lockTeam }: { mode: Mode; t
             {r.comments.length > 0 && <p className="text-xs text-slate line-clamp-2">{(r.comments.at(-1)!.byName || '').split(' ')[0] || 'Someone'}: {r.comments.at(-1)!.text}</p>}
           </button></li>))}
       </ul>
-      {selected && <WorkDrawer row={selected} mode={mode} onClose={() => setOpen(null)} onSaved={() => { load(); reload?.(); }} />}
+      {selected && <WorkDrawer key={selected.key} row={selected} mode={mode} onClose={() => setOpen(null)} onSaved={() => { load(); reload?.(); }} />}
     </Card>
   );
 }

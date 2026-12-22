@@ -86,7 +86,17 @@ export function Modal({ title, sub, onClose, children, footer, wide = false }: {
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { close.current(); return; }
+      // Simple focus trap: keep Tab cycling inside the dialog.
+      if (e.key === 'Tab' && panel.current) {
+        const focusable = Array.from(panel.current.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+        if (!focusable.length) return;
+        const first = focusable[0]; const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
     document.addEventListener('keydown', key);
     const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
     return () => { document.removeEventListener('keydown', key); document.body.style.overflow = overflow; before?.focus?.(); };

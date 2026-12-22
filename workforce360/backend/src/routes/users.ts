@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import {
-  allShifts, allTeams, clearHeadForUser, emailsInUse, insertUser, listUsers,
+  allShifts, allTeams, bumpTokenVersion, clearHeadForUser, emailsInUse, insertUser, listUsers,
   logSecurity, shiftById, teamById, updateUser, userByEmail, userById,
 } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
@@ -121,9 +121,10 @@ usersRouter.patch('/:id', requireRole('admin'), async (req, res) => {
   if (user.role === 'team_head' && losesHeadship) patch.role = 'employee';
   if (patch.role === 'admin') patch.team = null;
   const wasActive = user.active;
-  if (wasActive && body.active === false) patch.tokenVersion = user.tokenVersion + 1;
 
   const updated = await updateUser(user.id, patch);
+  // Deactivation ends sessions atomically (a stale read+1 could lose a race).
+  if (wasActive && body.active === false) await bumpTokenVersion(user.id);
   if (losesHeadship) await clearHeadForUser(user.id);
   res.json({ user: (await refsFor([updated!]))[0] });
 });
@@ -145,8 +146,8 @@ usersRouter.post('/:id/reset-password', async (req, res) => {
   await updateUser(target.id, {
     passwordHash: await bcrypt.hash(plain, 12),
     mustChangePassword: true, // they choose their own at the next sign in
-    tokenVersion: target.tokenVersion + 1, // ends every session they have open
   });
+  await bumpTokenVersion(target.id); // ends every session they have open (atomic)
   logSecurity('password_reset', { userId: target.id, email: target.email, ip: req.ip ?? null });
   res.json({ temporaryPassword: plain, email: target.email });
 });

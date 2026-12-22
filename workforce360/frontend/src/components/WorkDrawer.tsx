@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, fmtDay, fmtHours, fmtTime } from '../api';
 import { useAuth } from '../auth';
 import { WORK } from '../theme';
@@ -12,6 +12,19 @@ export function WorkDrawer({ row, mode, onClose, onSaved }: { row: RegRow; mode:
   const [assignment, setAssignment] = useState(row.assignment);
   const [status, setStatus] = useState(row.workStatus ?? 'not_started');
   const [text, setText] = useState(''); const [err, setErr] = useState(''); const [ok, setOk] = useState(''); const [busy, setBusy] = useState(false);
+
+  // Like Modal: Escape closes, background scroll locks, focus moves in and
+  // returns to the row that opened the drawer.
+  const panel = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    panel.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    document.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; before?.focus?.(); };
+  }, []);
 
   async function save(e: FormEvent) {
     e.preventDefault(); setErr(''); setOk(''); setBusy(true);
@@ -35,7 +48,7 @@ export function WorkDrawer({ row, mode, onClose, onSaved }: { row: RegRow; mode:
   return (
     <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={`${row.user.name}, ${row.date}`}>
       <button className="absolute inset-0 bg-ink/40 fade" aria-label="Close" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-white h-full overflow-y-auto shadow-2xl slide-in">
+      <div ref={panel} tabIndex={-1} className="relative w-full max-w-md bg-white h-full overflow-y-auto shadow-2xl slide-in outline-none">
         <div className="sticky top-0 bg-white border-b border-line p-4 flex items-start justify-between gap-3 z-10">
           <div><h2 className="text-lg font-semibold">{row.user.name}</h2><p className="text-sm text-slate">{fmtDay(row.date)}{row.user.team && ` · ${row.user.team.name}`}</p></div>
           <button className="btn btn-ghost !px-3 !py-1.5" onClick={onClose}>Close</button>

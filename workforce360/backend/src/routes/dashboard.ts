@@ -5,7 +5,7 @@ import {
   listUsers, noticesForRecipient, workList,
 } from '../db.js';
 import { headedTeam } from '../utils/scope.js';
-import { DEFAULT_SHIFT, addDays, datesBetween, isWorkingDay, now, today, type ShiftRules } from '../utils/time.js';
+import { DEFAULT_SHIFT, addDays, datesBetween, isWorkingDay, now, shiftFor, today, type ShiftRules } from '../utils/time.js';
 import type { AppUser } from '../types.js';
 
 export const dashboardRouter = Router();
@@ -21,12 +21,25 @@ dashboardRouter.get('/', async (req, res) => {
   // ---- the person's own numbers (everyone gets these) ----
   const [mine, myLeaves, pendingLeaves] = await Promise.all([
     attList({ userId: req.user.id, from: addDays(date, -45), to: date, statusesNe: 'absent' }),
-    leaveList({ userId: req.user.id, statuses: ['approved'], from: `${date.slice(0, 4)}-01-01` }),
+    // Overlap with this year (not "starts this year"): a leave spanning
+    // Jan 1 counts its January working days instead of vanishing.
+    leaveList({ userId: req.user.id, statuses: ['approved'], toGte: `${date.slice(0, 4)}-01-01`, fromLte: `${date.slice(0, 4)}-12-31` }),
     leaveCount(req.user.id, 'pending'),
   ]);
   const mineByDate = new Map(mine.map((r) => [r.date, r]));
   const leaveTaken: Record<string, number> = {};
-  myLeaves.forEach((l) => (leaveTaken[l.type] = (leaveTaken[l.type] ?? 0) + Number(l.days)));
+  const yearStart = `${date.slice(0, 4)}-01-01`; const yearEnd = `${date.slice(0, 4)}-12-31`;
+  const myShift = await shiftFor(req.user);
+  myLeaves.forEach((l) => {
+    if (l.half_day) {
+      if (l.from_date >= yearStart && l.from_date <= yearEnd) leaveTaken[l.type] = (leaveTaken[l.type] ?? 0) + 0.5;
+      return;
+    }
+    const clipFrom = l.from_date > yearStart ? l.from_date : yearStart;
+    const clipTo = l.to_date < yearEnd ? l.to_date : yearEnd;
+    const days = datesBetween(clipFrom, clipTo).filter((d) => isWorkingDay(d, myShift)).length;
+    leaveTaken[l.type] = (leaveTaken[l.type] ?? 0) + days;
+  });
   const personal = {
     weekMinutes: sumBy(mine.filter((r) => r.date >= weekStart), (r) => r.worked_minutes),
     monthMinutes: sumBy(mine.filter((r) => r.date >= monthStart), (r) => r.worked_minutes),
@@ -58,8 +71,10 @@ dashboardRouter.get('/', async (req, res) => {
 
   const since = addDays(date, -29);
   const [records, leaves, workRows] = await Promise.all([
-    attList({ userIds: ids, from: since, to: date }),
-    leaveList({ userIds: ids, statuses: ['approved', 'pending'], toGte: since, fromLte: addDays(date, 7) }),
+    // 30 days × people is the true maximum row count; the old 1000 cap
+    // silently corrupted rates/trends once a company passed ~34 staff.
+    attList({ userIds: ids, from: since, to: date, limit: Math.max(1000, ids.length * 31) }),
+    leaveList({ userIds: ids, statuses: ['approved', 'pending'], toGte: since, fromLte: addDays(date, 7), limit: Math.max(500, ids.length * 40) }),
     workList({ userIds: ids, date, assignedOnly: true }),
   ]);
   const approved = leaves.filter((l) => l.status === 'approved');

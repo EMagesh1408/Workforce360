@@ -1,12 +1,12 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 
 /**
  * Post-login success sequence (welcome) and the simpler sign-out fade (bye).
  *
  * Welcome is a fixed ~2.9s, three-stage timeline driven by a stage state
- * (timers at 0.7s / 1.8s) — the caller must keep its timeout in sync
- * (Login waits 2900ms before swapping the user):
+ * (timers at 0.7s / 1.8s). Callers swap screens from onDone (fired when the
+ * root animation completes), never from their own fixed timer:
  *   0.0–0.7s  Stage 1: emerald check drawing inside a glowing dark circle
  *             over a translucent deep-navy blur overlay.
  *   0.7–1.8s  Stage 2: six gradient ribbons sweep in, rotate and tighten
@@ -23,9 +23,13 @@ import { motion, useReducedMotion } from 'framer-motion';
  * Only scale/rotate the centred emblems, never the full-screen layer:
  * scaling the root read as the phone auto-zooming (see git history).
  */
-export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: string; mode?: 'welcome' | 'bye' }) {
+export function Cinematic({ text, sub, mode = 'welcome', onDone }: { text: string; sub: string; mode?: 'welcome' | 'bye'; onDone?: () => void }) {
   const reduce = useReducedMotion();
   const gid = useId().replace(/:/g, '');
+  // Completion is reported by the animation itself, so callers never swap
+  // screens on a fixed timer that the (lazy-loaded) sequence may not match.
+  const doneRef = useRef(false);
+  const finish = () => { if (!doneRef.current) { doneRef.current = true; onDone?.(); } };
   const [stage, setStage] = useState(1);
   // Lock background scroll while shown so the page behind can't shift.
   useEffect(() => {
@@ -55,6 +59,7 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
     return (
       <motion.div className="fixed inset-0 z-[70] grid place-items-center overflow-hidden bg-[#0A1045] text-center"
         initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1, 0] }} transition={{ duration: 2.1, times: [0, 0.12, 0.82, 1], ease: 'linear' }}
+        onAnimationComplete={finish}
         role="status" aria-live="polite">
         <div className="px-6">
           <motion.h2 className="font-display text-3xl font-semibold text-white sm:text-4xl"
@@ -71,6 +76,7 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
     return (
       <motion.div className="fixed inset-0 z-[70] grid place-items-center overflow-hidden bg-[#0A1045] text-center"
         initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1, 0] }} transition={{ duration: 1.2, times: [0, 0.15, 0.8, 1], ease: 'linear' }}
+        onAnimationComplete={finish}
         role="status" aria-live="polite">
         <div className="flex flex-col items-center gap-5 px-6">
           {emblem}
@@ -94,6 +100,7 @@ export function Cinematic({ text, sub, mode = 'welcome' }: { text: string; sub: 
     <motion.div className="fixed inset-0 z-[70] overflow-hidden text-center"
       initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1, 0] }}
       transition={{ duration: T, times: [0, 0.04, 0.92, 1], ease: 'linear' }}
+      onAnimationComplete={finish}
       role="status" aria-live="polite">
       <span className="sr-only">{text} — {sub}</span>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, list, ApiError, fmtHours, fmtTime, isoToday } from '../api';
 import { useAuth } from '../auth';
@@ -7,7 +7,7 @@ import { Badge, Card, Empty, ErrorNote, Label, PageTitle, Segmented, StatusPill 
 
 type Rec = { _id: string; date: string; checkIn?: string; checkOut: string | null; workedMinutes: number; lateMinutes: number; overtimeMinutes: number; status: string; source?: string; user: { _id: string; name: string }; corrections?: unknown[] };
 type Team = { _id: string; name: string };
-type Person = { _id: string; name: string; role: string };
+type Person = { _id: string; name: string; role: string; team?: { _id: string; name: string } | null };
 type Row = { id: string; name: string; designation?: string; isHead: boolean; locked: boolean; onLeave: boolean; shift: { startTime: string; endTime: string }; record: null | { status: string; checkIn?: string; checkOut: string | null; source: string; workedMinutes: number; lateMinutes: number } };
 type Roster = { team: { id: string; name: string; color: string; head: { name: string } | null }; date: string; canMark: boolean; reason: string | null; members: Row[] };
 type Choice = 'present' | 'half_day' | 'absent' | 'skip';
@@ -39,12 +39,16 @@ function History({ scope, teams }: { scope: 'mine' | 'team'; teams: Team[] }) {
   const [f, setF] = useState({ team: '', user: '', from: new Date(Date.now() - 29 * 864e5).toLocaleDateString('en-CA'), to: isoToday() });
   const [fix, setFix] = useState<{ user: string; date: string; checkIn: string; checkOut: string; reason: string } | null>(null);
 
+  const seq = useRef(0);
   const load = useCallback(() => {
+    const mine = ++seq.current;
     const qs = new URLSearchParams({ from: f.from, to: f.to });
     if (scope === 'mine') qs.set('mine', 'true');
     if (f.team) qs.set('team', f.team);
     if (f.user) qs.set('user', f.user);
-    api<{ records: Rec[] }>(`/attendance?${qs}`).then((r) => setRows(list<Rec>(r.records))).catch((e) => setErr(e.message));
+    api<{ records: Rec[] }>(`/attendance?${qs}`)
+      .then((r) => { if (seq.current === mine) { setRows(list<Rec>(r.records)); setErr(''); } })
+      .catch((e) => { if (seq.current === mine) setErr(e.message); });
   }, [scope, f]);
   useEffect(load, [load]);
   useEffect(() => { if (scope === 'team') api<{ users: Person[] }>('/users').then((r) => setPeople(list<Person>(r.users).filter((u) => u.role !== 'admin'))).catch(() => {}); }, [scope]);
@@ -59,8 +63,8 @@ function History({ scope, teams }: { scope: 'mine' | 'team'; teams: Team[] }) {
       {scope === 'mine' && me.role !== 'admin' && <div className="mb-4"><CheckInCard onChange={load} /></div>}
       <ErrorNote message={err} />
       <Card className="my-3"><div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-        {scope === 'team' && me.role === 'admin' && <Label text="Team"><select className="field" value={f.team} onChange={(e) => setF({ ...f, team: e.target.value })}><option value="">All teams</option>{teams.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}</select></Label>}
-        {scope === 'team' && <Label text="Person"><select className="field" value={f.user} onChange={(e) => setF({ ...f, user: e.target.value })}><option value="">Everyone</option>{people.filter((p) => !f.team || true).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}</select></Label>}
+        {scope === 'team' && me.role === 'admin' && <Label text="Team"><select className="field" value={f.team} onChange={(e) => setF({ ...f, team: e.target.value, user: '' })}><option value="">All teams</option>{teams.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}</select></Label>}
+        {scope === 'team' && <Label text="Person"><select className="field" value={f.user} onChange={(e) => setF({ ...f, user: e.target.value })}><option value="">Everyone</option>{people.filter((p) => !f.team || p.team?._id === f.team).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}</select></Label>}
         <Label text="From"><input className="field" type="date" max={f.to} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Label>
         <Label text="To"><input className="field" type="date" min={f.from} max={isoToday()} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Label>
         {me.role === 'admin' && scope === 'team' && <button className="btn btn-ghost" onClick={() => setFix({ user: people[0]?._id ?? '', date: isoToday(), checkIn: me.shift.startTime, checkOut: me.shift.endTime, reason: '' })}>Correct one person’s day</button>}
@@ -94,10 +98,13 @@ function Mark({ teams, team, setTeam }: { teams: Team[]; team: string; setTeam: 
   const [roster, setRoster] = useState<Roster>(); const [err, setErr] = useState(''); const [result, setResult] = useState('');
   const [choice, setChoice] = useState<Record<string, Choice>>({}); const [times, setTimes] = useState<Record<string, { in: string; out: string }>>({});
 
+  const seq = useRef(0);
   const load = useCallback(() => {
     if (me.role === 'admin' && !team) return;
+    const mine = ++seq.current;
     setErr(''); setRoster(undefined);
     api<Roster>(`/attendance/roster?date=${date}${me.role === 'admin' ? `&team=${team}` : ''}`).then((r) => {
+      if (seq.current !== mine) return;
       setRoster(r);
       const c: Record<string, Choice> = {}, t: Record<string, { in: string; out: string }> = {};
       r.members.forEach((m) => {
@@ -106,23 +113,26 @@ function Mark({ teams, team, setTeam }: { teams: Team[]; team: string; setTeam: 
         t[m.id] = { in: rec?.checkIn ? fmtTime(rec.checkIn, me.timezone) : m.shift.startTime, out: rec?.checkOut ? fmtTime(rec.checkOut, me.timezone) : m.shift.endTime };
       });
       setChoice(c); setTimes(t);
-    }).catch((e) => setErr(e.message));
+    }).catch((e) => { if (seq.current === mine) setErr(e.message); });
   }, [date, team, me.role, me.timezone]);
   useEffect(load, [load]);
 
+  const [saving, setSaving] = useState(false);
   async function submit(e: FormEvent) {
-    e.preventDefault(); if (!roster) return; setErr(''); setResult('');
+    e.preventDefault(); if (!roster || saving) return; setErr(''); setResult('');
     const entries = roster.members.filter((m) => choice[m.id] && choice[m.id] !== 'skip').map((m) => {
       const c = choice[m.id];
       if (c === 'present' && method === 'detailed') return { user: m.id, status: 'custom', checkIn: times[m.id].in, checkOut: times[m.id].out || null };
       return { user: m.id, status: c };
     });
     if (!entries.length) { setErr('Choose a status for at least one person'); return; }
+    setSaving(true);
     try {
       const r = await api<{ saved: number; skipped: { name: string; reason: string }[] }>('/attendance/mark', { method: 'POST', body: { team: me.role === 'admin' ? team : undefined, date, entries } });
       setResult(`Saved ${r.saved} ${r.saved === 1 ? 'person' : 'people'}.${r.skipped.length ? ` Skipped: ${r.skipped.map((s) => `${s.name} (${s.reason})`).join('; ')}.` : ''}`);
       load();
     } catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); }
+    finally { setSaving(false); }
   }
   const setAll = (c: Choice) => setChoice(Object.fromEntries(Object.entries(choice).map(([k, v]) => [k, v === 'skip' ? v : c])));
   const opts: [Choice, string][] = [['present', 'Present'], ['half_day', 'Half day'], ['absent', 'Absent']];
@@ -162,7 +172,7 @@ function Mark({ teams, team, setTeam }: { teams: Team[]; team: string; setTeam: 
                   </>)}
                 </li>))}</ul>)}
             {result && <p role="status" className="text-sm text-teal mt-3">{result}</p>}
-            <div className="mt-4"><button className="btn btn-primary" disabled={!roster.canMark}>Save attendance</button></div>
+            <div className="mt-4"><button className="btn btn-primary" disabled={!roster.canMark || saving}>{saving ? 'Saving…' : 'Save attendance'}</button></div>
           </Card>
         </form>)}
     </>

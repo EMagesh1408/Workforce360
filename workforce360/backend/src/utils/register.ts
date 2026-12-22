@@ -23,9 +23,12 @@ export async function buildRegister(actor: AppUser, f: RegisterFilters) {
   if (f.user) users = users.filter((u) => u.id === f.user);
   const ids = users.map((u) => u.id);
 
+  const dayCount = datesBetween(f.from, f.to).length;
   const [records, leaves, work, teamRows, shiftRows] = await Promise.all([
-    attList({ userIds: ids, from: f.from, to: f.to }),
-    leaveList({ userIds: ids, statuses: ['approved', 'pending', 'rejected'], fromLte: f.to, toGte: f.from }),
+    // Sized to the request (one attendance row per person per day): the old
+    // default cap silently dropped rows before the 3000-row guard below.
+    attList({ userIds: ids, from: f.from, to: f.to, limit: Math.max(1000, ids.length * Math.max(dayCount, 1)) }),
+    leaveList({ userIds: ids, statuses: ['approved', 'pending', 'rejected'], fromLte: f.to, toGte: f.from, limit: Math.max(500, ids.length * 50) }),
     workList({ userIds: ids, from: f.from, to: f.to }),
     allTeams(),
     allShifts(),

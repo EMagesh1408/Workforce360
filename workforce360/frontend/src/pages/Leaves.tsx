@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, list, ApiError, isoToday } from '../api';
 import { useAuth } from '../auth';
-import { Badge, Card, Empty, ErrorNote, Label, PageTitle, Segmented, statusTone } from '../components/ui';
+import { Badge, Card, Empty, ErrorNote, Label, Modal, PageTitle, Segmented, statusTone } from '../components/ui';
 import { LEAVE_COLORS } from '../theme';
 
 type Leave = { _id: string; type: string; from: string; to: string; days: number; halfDay: boolean; reason: string; status: string; canDecide: boolean; createdAt: string; user: { _id: string; name: string; role: string; team: { _id: string; name: string } | null } | null; decisionNote?: string; decidedBy?: { name: string } };
@@ -16,7 +16,9 @@ export default function Leaves() {
   const [form, setForm] = useState({ type: 'casual', from: isoToday(), to: isoToday(), halfDay: false, reason: '' });
   const canApply = me.role !== 'admin';
 
+  const seq = useRef(0);
   const load = useCallback(() => {
+    const mine = ++seq.current;
     const qs = new URLSearchParams();
     if (status !== 'all') qs.set('status', status);
     if (f.type) qs.set('type', f.type);
@@ -24,7 +26,9 @@ export default function Leaves() {
     if (f.from) qs.set('from', f.from);
     if (f.to) qs.set('to', f.to);
     if (f.scope === 'mine' || me.role === 'employee') qs.set('mine', 'true');
-    api<{ leaves: Leave[] }>(`/leaves?${qs}`).then((r) => setLeaves(list<Leave>(r.leaves))).catch((e) => setErr(e.message));
+    api<{ leaves: Leave[] }>(`/leaves?${qs}`)
+      .then((r) => { if (seq.current === mine) { setLeaves(list<Leave>(r.leaves)); setErr(''); } })
+      .catch((e) => { if (seq.current === mine) setErr(e.message); });
   }, [status, f.type, f.team, f.from, f.to, f.scope, me.role]);
   useEffect(load, [load]);
   useEffect(() => { if (me.role === 'admin') api<{ teams: Team[] }>('/teams').then((r) => setTeams(list<Team>(r.teams))).catch(() => {}); }, [me.role]);
@@ -37,9 +41,22 @@ export default function Leaves() {
     try { await api('/leaves', { method: 'POST', body: { ...form, to: form.halfDay ? form.from : form.to } }); setForm({ ...form, reason: '' }); load(); }
     catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); }
   }
-  async function decide(id: string, s: 'approved' | 'rejected') {
-    const note = s === 'rejected' ? (prompt('Reason for rejecting (optional)') ?? undefined) : undefined;
-    try { await api(`/leaves/${id}/decision`, { method: 'PATCH', body: { status: s, note: note || undefined } }); load(); } catch (x) { setErr((x as Error).message); }
+  // Rejecting asks for an optional reason in a real dialog. (The old code used
+  // window.prompt() and treated Cancel exactly like OK with an empty reason,
+  // so cancelling the prompt still rejected the leave.)
+  const [rejectId, setRejectId] = useState<string | null>(null);
+  const [rejectNote, setRejectNote] = useState('');
+  const [deciding, setDeciding] = useState(false);
+  async function doDecision(id: string, s: 'approved' | 'rejected', note?: string) {
+    if (deciding) return;
+    setDeciding(true);
+    try { await api(`/leaves/${id}/decision`, { method: 'PATCH', body: { status: s, note: note?.trim() || undefined } }); setRejectId(null); load(); }
+    catch (x) { setErr((x as Error).message); }
+    finally { setDeciding(false); }
+  }
+  function decide(id: string, s: 'approved' | 'rejected') {
+    if (s === 'rejected') { setRejectNote(''); setRejectId(id); return; }
+    void doDecision(id, s);
   }
   async function cancel(id: string) { try { await api(`/leaves/${id}/cancel`, { method: 'PATCH' }); load(); } catch (x) { setErr((x as Error).message); } }
 
@@ -88,11 +105,20 @@ export default function Leaves() {
                 <td className="max-w-xs">{l.reason}{l.decisionNote && <span className="block text-xs text-slate">Note: {l.decisionNote}</span>}</td>
                 <td><Badge tone={statusTone(l.status)}>{l.status}</Badge>{l.status === 'pending' && !l.canDecide && l.user?._id !== me.id && <span className="block text-xs text-slate mt-1">{waiting(l)}</span>}{l.decidedBy && <span className="block text-xs text-slate mt-1">by {l.decidedBy.name}</span>}</td>
                 <td className="whitespace-nowrap space-x-1">
-                  {l.canDecide && <><button className="btn btn-primary !py-1" onClick={() => decide(l._id, 'approved')}>Approve</button><button className="btn btn-danger !py-1" onClick={() => decide(l._id, 'rejected')}>Reject</button></>}
+                  {l.canDecide && <><button className="btn btn-primary !py-1" disabled={deciding} onClick={() => decide(l._id, 'approved')}>Approve</button><button className="btn btn-danger !py-1" disabled={deciding} onClick={() => decide(l._id, 'rejected')}>Reject</button></>}
                   {l.user?._id === me.id && ['pending', 'approved'].includes(l.status) && l.to >= isoToday() && <button className="btn btn-ghost !py-1" onClick={() => cancel(l._id)}>Cancel</button>}
                 </td></tr>))}
           </tbody></table>)}
       </Card>
+
+      {rejectId && (
+        <Modal title="Reject this leave?" sub="The employee is told the decision right away."
+          onClose={() => setRejectId(null)}
+          footer={<><button className="btn btn-ghost" disabled={deciding} onClick={() => setRejectId(null)}>Cancel</button>
+            <button className="btn btn-dark !bg-coral hover:!bg-[#8a3626]" disabled={deciding} onClick={() => void doDecision(rejectId, 'rejected', rejectNote)}>{deciding ? 'Rejecting…' : 'Reject leave'}</button></>}>
+          <Label text="Reason for rejecting (optional)"><input className="field" value={rejectNote} maxLength={200} autoFocus onChange={(e) => setRejectNote(e.target.value)} placeholder="e.g. Team is short-staffed that week" /></Label>
+        </Modal>
+      )}
     </>
   );
 }
