@@ -3,7 +3,7 @@
    - Hashed static assets/fonts/icons: cache-first (instant repeat loads)
    - /api: never cached (always live data)
    Bump VERSION when this file's strategy changes. */
-const CACHE = 'workforce360-v2';
+const CACHE = 'workforce360-v3';
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 
