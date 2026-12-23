@@ -304,22 +304,23 @@ function EditPerson({ person, onClose, onSaved }: { person: U; onClose: () => vo
 }
 
 function ResetPassword({ person, onClose, onDone }: { person: U; onClose: () => void; onDone: (creds: Cred[]) => void }) {
-  const [custom, setCustom] = useState(''); const [err, setErr] = useState('');
+  const [custom, setCustom] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   async function go(generated: boolean) {
-    setErr('');
+    if (busy) return; // a double-click must not fire two resets (the second would invalidate the first password)
+    setErr(''); setBusy(true);
     try {
       const r = await api<{ temporaryPassword: string; email: string }>(`/users/${person._id}/reset-password`, { method: 'POST', body: generated ? {} : { password: custom } });
       onDone([{ name: person.name, email: r.email, role: person.role, temporaryPassword: r.temporaryPassword }]);
-    } catch (x) { setErr(message(x, 'Could not reset the password')); }
+    } catch (x) { setErr(message(x, 'Could not reset the password')); } finally { setBusy(false); }
   }
   return (
     <Modal title={`Reset password for ${person.name}`} onClose={onClose} sub="They are signed out everywhere and must choose a new password at their next sign in.">
       <div className="space-y-4">
-        <button className="btn btn-primary w-full" onClick={() => go(true)}>Generate a temporary password</button>
+        <button className="btn btn-primary w-full" disabled={busy} onClick={() => go(true)}>Generate a temporary password</button>
         <div className="text-center text-xs text-slate">or</div>
         <Label text="Set a specific temporary password (10+ characters, letters and numbers)"><input className="field" type="text" autoComplete="off" value={custom} onChange={(e) => setCustom(e.target.value)} /></Label>
         <ErrorNote message={err} />
-        <div className="flex gap-2"><button className="btn btn-dark" disabled={custom.length < 10} onClick={() => go(false)}>Use this password</button><button className="btn btn-ghost" onClick={onClose}>Cancel</button></div>
+        <div className="flex gap-2"><button className="btn btn-dark" disabled={busy || custom.length < 10} onClick={() => go(false)}>Use this password</button><button className="btn btn-ghost" onClick={onClose}>Cancel</button></div>
       </div>
     </Modal>
   );

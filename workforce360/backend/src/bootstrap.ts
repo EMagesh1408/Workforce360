@@ -1,6 +1,6 @@
-import bcrypt from 'bcryptjs';
 import { insertUser, listUsers } from './db.js';
 import { password as passwordRule } from './utils/http.js';
+import { hashPassword } from './utils/password.js';
 import { today } from './utils/time.js';
 
 /**
@@ -26,7 +26,7 @@ export async function ensureFirstAdmin(): Promise<void> {
       name: process.env.ADMIN_NAME || 'System Admin',
       email,
       role: 'admin',
-      passwordHash: await bcrypt.hash(adminPassword, 12),
+      passwordHash: await hashPassword(adminPassword),
       joinDate: today(),
       mustChangePassword: false,
     });

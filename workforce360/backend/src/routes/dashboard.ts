@@ -5,7 +5,7 @@ import {
   listUsers, noticesForRecipient, workList,
 } from '../db.js';
 import { headedTeam } from '../utils/scope.js';
-import { DEFAULT_SHIFT, addDays, datesBetween, isWorkingDay, now, shiftFor, today, type ShiftRules } from '../utils/time.js';
+import { DEFAULT_SHIFT, addDays, datesBetween, isWorkingDay, now, shiftFor, toShiftRules, today, type ShiftRules } from '../utils/time.js';
 import type { AppUser } from '../types.js';
 
 export const dashboardRouter = Router();
@@ -19,17 +19,17 @@ dashboardRouter.get('/', async (req, res) => {
   const monthStart = `${date.slice(0, 7)}-01`;
 
   // ---- the person's own numbers (everyone gets these) ----
-  const [mine, myLeaves, pendingLeaves] = await Promise.all([
+  const [mine, myLeaves, pendingLeaves, myShift] = await Promise.all([
     attList({ userId: req.user.id, from: addDays(date, -45), to: date, statusesNe: 'absent' }),
     // Overlap with this year (not "starts this year"): a leave spanning
     // Jan 1 counts its January working days instead of vanishing.
     leaveList({ userId: req.user.id, statuses: ['approved'], toGte: `${date.slice(0, 4)}-01-01`, fromLte: `${date.slice(0, 4)}-12-31` }),
     leaveCount(req.user.id, 'pending'),
+    shiftFor(req.user),
   ]);
   const mineByDate = new Map(mine.map((r) => [r.date, r]));
   const leaveTaken: Record<string, number> = {};
   const yearStart = `${date.slice(0, 4)}-01-01`; const yearEnd = `${date.slice(0, 4)}-12-31`;
-  const myShift = await shiftFor(req.user);
   myLeaves.forEach((l) => {
     if (l.half_day) {
       if (l.from_date >= yearStart && l.from_date <= yearEnd) leaveTaken[l.type] = (leaveTaken[l.type] ?? 0) + 0.5;
@@ -63,10 +63,7 @@ dashboardRouter.get('/', async (req, res) => {
   const people: AppUser[] = admin ? allActive : allActive.filter((p) => p.team === (ownTeam?.id ?? null));
   const ids = people.map((p) => p._id);
   const teamName = new Map(teams.map((t) => [t.id, t.name]));
-  const shifts = new Map(shiftRows.map((s) => [s.id, {
-    name: s.name, startTime: s.start_time, endTime: s.end_time,
-    breakMinutes: s.break_minutes, graceMinutes: s.grace_minutes, workingDays: s.working_days ?? [1, 2, 3, 4, 5],
-  } satisfies ShiftRules]));
+  const shifts = new Map<string, ShiftRules>(shiftRows.map((s) => [s.id, toShiftRules(s)]));
   const shiftOf = (u: { shift?: string | null }) => (u.shift ? shifts.get(u.shift) : undefined) ?? DEFAULT_SHIFT;
 
   const since = addDays(date, -29);
@@ -78,15 +75,20 @@ dashboardRouter.get('/', async (req, res) => {
     workList({ userIds: ids, date, assignedOnly: true }),
   ]);
   const approved = leaves.filter((l) => l.status === 'approved');
-  // Index once, look up O(1): the loops below ask these per person per day,
-  // so scanning `records`/`approved` each time made this endpoint quadratic.
-  const approvedByUser = new Map<string, typeof approved>();
-  approved.forEach((l) => {
-    const rows = approvedByUser.get(l.user_id) ?? [];
-    rows.push(l);
-    approvedByUser.set(l.user_id, rows);
-  });
-  const onLeaveOn = (uid: string, d: string) => (approvedByUser.get(uid) ?? []).some((l) => l.from_date <= d && l.to_date >= d && !l.half_day);
+  // Expand each full-day approved leave into the dates it covers (clipped to
+  // the 30-day window this endpoint uses), so the per-person-per-day leave
+  // lookups below are O(1) instead of scanning every leave for that person.
+  const leaveDatesByUser = new Map<string, Set<string>>();
+  for (const l of approved) {
+    if (l.half_day) continue;
+    const from = l.from_date > since ? l.from_date : since;
+    const to = l.to_date < date ? l.to_date : date;
+    if (from > to) continue;
+    let set = leaveDatesByUser.get(l.user_id);
+    if (!set) { set = new Set(); leaveDatesByUser.set(l.user_id, set); }
+    for (const d of datesBetween(from, to)) set.add(d);
+  }
+  const onLeaveOn = (uid: string, d: string) => leaveDatesByUser.get(uid)?.has(d) ?? false;
   const worked = (r: { status: string }) => r.status !== 'absent';
   const recByUserDate = new Map(records.map((r) => [`${r.user_id}|${r.date}`, r]));
   const workedCountByDate = new Map<string, number>();
@@ -119,12 +121,22 @@ dashboardRouter.get('/', async (req, res) => {
   const isIn = (s: string) => ['present', 'late', 'half_day'].includes(s);
 
   // Attendance rate over the last 30 days: days worked / days expected (working days, minus leave).
+  // Working days for each shift and the date list are computed once, not per person.
+  const rateDates = datesBetween(since, addDays(date, -1));
+  const workingDatesByShift = new Map<ShiftRules, string[]>();
+  const workingDates = (shift: ShiftRules) => {
+    let dates = workingDatesByShift.get(shift);
+    if (!dates) {
+      dates = rateDates.filter((d) => isWorkingDay(d, shift));
+      workingDatesByShift.set(shift, dates);
+    }
+    return dates;
+  };
   const rate30 = (list: AppUser[]) => {
     let expected = 0, attended = 0, minutes = 0;
     for (const u of list) {
-      const shift = shiftOf(u);
-      for (const d of datesBetween(since > u.joinDate ? since : u.joinDate, addDays(date, -1))) {
-        if (!isWorkingDay(d, shift) || onLeaveOn(u.id, d)) continue;
+      for (const d of workingDates(shiftOf(u))) {
+        if (d < u.joinDate || onLeaveOn(u.id, d)) continue;
         expected++;
         const rec = recByUserDate.get(`${u.id}|${d}`);
         if (rec && worked(rec)) { attended++; minutes += rec.worked_minutes; }

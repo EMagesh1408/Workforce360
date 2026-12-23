@@ -46,6 +46,9 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   if (method !== 'GET') {
     generation += 1;
     cache.clear();
+    // Drop in-flight GET promises too: a GET that started before this write
+    // must not be handed to a caller asking for data after the write.
+    inflight.clear();
     try {
       return await request<T>(path, opts);
     } finally {
@@ -53,6 +56,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       // bumping again stops it being cached as if it were post-mutation data.
       generation += 1;
       cache.clear();
+      inflight.clear();
     }
   }
   const hit = cache.get(path);
@@ -60,7 +64,10 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const pending = inflight.get(path);
   if (pending) return pending;
   const startedAtGeneration = generation;
-  const p = (async () => {
+  // Identity-checked cleanup: an older pre-mutation promise must not delete a
+  // newer request stored under the same path when it finally settles.
+  let p!: Promise<T>;
+  p = (async () => {
     try {
       return await request<T>(path, opts);
     } catch (e) {
@@ -79,7 +86,9 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       if (opts.cacheTtl && generation === startedAtGeneration) cache.set(path, { at: Date.now(), ttl: opts.cacheTtl, val: v });
       return v;
     })
-    .finally(() => inflight.delete(path));
+    .finally(() => {
+      if (inflight.get(path) === p) inflight.delete(path);
+    });
   inflight.set(path, p);
   return p;
 }
@@ -88,8 +97,20 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 export const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 export async function download(path: string, filename: string) {
-  const res = await fetch(`/api${path}`, { credentials: 'same-origin' });
-  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).message || 'Download failed');
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { credentials: 'same-origin' });
+  } catch {
+    throw new ApiError(0, 'Cannot reach the server. Check your internet connection and try again.');
+  }
+  if (res.status === 401) {
+    cache.clear();
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.message || 'Download failed');
+  }
   const url = URL.createObjectURL(await res.blob());
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });
   document.body.appendChild(a);

@@ -1,6 +1,4 @@
 import type { Response } from 'express';
-import ExcelJS from 'exceljs';
-import PDFDocument from 'pdfkit';
 
 export type Report = { title: string; subtitle: string; columns: string[]; rows: (string | number)[][] };
 
@@ -18,6 +16,9 @@ export async function sendReport(res: Response, format: 'csv' | 'xlsx' | 'pdf', 
   }
 
   if (format === 'xlsx') {
+    // Loaded on demand: exceljs/pdfkit are heavy and must not slow down server
+    // cold start (or every test run that imports the app) when nobody exports.
+    const { default: ExcelJS } = await import('exceljs');
     const book = new ExcelJS.Workbook();
     const sheet = book.addWorksheet(report.title.slice(0, 31));
     sheet.addRow(report.columns);
@@ -37,6 +38,7 @@ export async function sendReport(res: Response, format: 'csv' | 'xlsx' | 'pdf', 
 
   // PDF: landscape table with a repeated header row.
   // Note: the built-in PDF fonts cover Latin text only (see README).
+  const { default: PDFDocument } = await import('pdfkit');
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36 });
   res.type('application/pdf');
   doc.pipe(res);

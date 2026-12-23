@@ -10,7 +10,7 @@ import { headedTeam, visibleUserIds } from '../utils/scope.js';
 import { markPermission, type Actor } from '../utils/rules.js';
 import { notify } from '../utils/notify.js';
 import { attendanceApi } from '../dto.js';
-import { DEFAULT_SHIFT, addDays, atTime, computeWork, datesBetween, now, shiftFor, shiftWindow, today, type ShiftRules } from '../utils/time.js';
+import { DEFAULT_SHIFT, addDays, atTime, computeWork, datesBetween, now, shiftFor, shiftWindow, toShiftRules, today, type ShiftRules } from '../utils/time.js';
 import type { AppUser } from '../types.js';
 
 export const attendanceRouter = Router();
@@ -184,22 +184,21 @@ attendanceRouter.get('/roster', requireRole('admin', 'team_head'), async (req, r
   const members = await listUsers({ teamId: team.id, activeOnly: true });
   const memberIds = members.map((m) => m.id);
   const [records, leaves, shiftRows] = await Promise.all([
-    attList({ userIds: memberIds, date }),
-    leaveList({ userIds: memberIds, statuses: ['approved'], fromLte: date, toGte: date }),
+    attList({ userIds: memberIds, date, limit: Math.max(1000, memberIds.length) }),
+    leaveList({ userIds: memberIds, statuses: ['approved'], fromLte: date, toGte: date, limit: Math.max(500, memberIds.length * 5) }),
     allShifts(),
   ]);
-  const shiftMap = new Map(shiftRows.map((s) => [s.id, s]));
-  const rulesFor = (u: AppUser): ShiftRules => {
-    const s = u.shift ? shiftMap.get(u.shift) : undefined;
-    return s ? { name: s.name, startTime: s.start_time, endTime: s.end_time, breakMinutes: s.break_minutes, graceMinutes: s.grace_minutes, workingDays: s.working_days } : DEFAULT_SHIFT;
-  };
+  const shiftMap = new Map<string, ShiftRules>(shiftRows.map((s) => [s.id, toShiftRules(s)]));
+  const rulesFor = (u: AppUser): ShiftRules => (u.shift ? shiftMap.get(u.shift) : undefined) ?? DEFAULT_SHIFT;
+  const recByUser = new Map(records.map((r) => [r.user_id, r]));
+  const onLeave = new Set(leaves.map((l) => l.user_id));
   const rows = members.map((m) => {
     const shift = rulesFor(m);
-    const rec: AttendanceRow | undefined = records.find((r) => r.user_id === m.id);
+    const rec: AttendanceRow | undefined = recByUser.get(m.id);
     return {
       id: m.id, name: m.name, designation: m.designation, isHead: m.role === 'team_head',
       shift: { startTime: shift.startTime, endTime: shift.endTime },
-      onLeave: leaves.some((l) => l.user_id === m.id),
+      onLeave: onLeave.has(m.id),
       record: rec ? { status: rec.status, checkIn: rec.check_in, checkOut: rec.check_out, source: rec.source, workedMinutes: rec.worked_minutes, lateMinutes: rec.late_minutes } : null,
       // A head cannot mark themselves; an admin covering for an absent head can.
       locked: req.user.role === 'team_head' && m.id === req.user.id,
@@ -240,21 +239,39 @@ attendanceRouter.post('/mark', requireRole('admin', 'team_head'), async (req, re
 
   // One entry per person (last one wins): duplicates would double-count `saved`.
   const entries = [...new Map(body.entries.map((e) => [e.user, e])).values()];
+
+  // Preload everything the loop needs in one parallel batch (the old loop ran
+  // 4-5 serial queries per person: leaves, existing attendance, shift, write,
+  // notification — O(people) round trips).
+  const memberIds = members.map((m) => m.id);
+  const [leaves, existingRecords, shiftRows] = await Promise.all([
+    leaveList({ userIds: memberIds, statuses: ['approved'], fromLte: body.date, toGte: body.date, limit: Math.max(500, memberIds.length * 5) }),
+    attList({ userIds: memberIds, date: body.date, limit: Math.max(1000, memberIds.length) }),
+    allShifts(),
+  ]);
+  // Full-day approved leave only (matches the old fullDaysOnly check).
+  const onLeave = new Set(leaves.filter((l) => l.half_day === false).map((l) => l.user_id));
+  const existingByUser = new Map(existingRecords.map((r) => [r.user_id, r]));
+  const shiftMap = new Map<string, ShiftRules>(shiftRows.map((s) => [s.id, toShiftRules(s)]));
+  const at = now();
+  const writes: Promise<unknown>[] = [];
+  const notifyAbsent: string[] = [];
+  const notifyHalfDay: string[] = [];
+
   for (const e of entries) {
     const person = byId.get(e.user);
     if (!person) { skipped.push({ name: 'Someone', reason: 'not in this team' }); continue; }
     if (req.user.role === 'team_head' && person.id === req.user.id) { skipped.push({ name: person.name, reason: 'you cannot mark yourself' }); continue; }
 
-    const onLeave = await leaveOverlap(person.id, ['approved'], body.date, body.date, true);
-    if (onLeave && e.status !== 'absent') { skipped.push({ name: person.name, reason: 'has approved leave' }); continue; }
+    if (onLeave.has(person.id) && e.status !== 'absent') { skipped.push({ name: person.name, reason: 'has approved leave' }); continue; }
 
-    const existing = await attByUserDate(person.id, body.date);
+    const existing = existingByUser.get(person.id);
     if (existing && existing.source === 'self' && existing.status !== 'absent' && req.user.role === 'team_head') {
       skipped.push({ name: person.name, reason: 'already checked in themselves. Ask an admin to correct it' });
       continue;
     }
 
-    const shift = await shiftFor(person);
+    const shift = (person.shift ? shiftMap.get(person.shift) : undefined) ?? DEFAULT_SHIFT;
     const window = shiftWindow(body.date, shift);
     let checkIn: Date | undefined;
     let checkOut: Date | null = null;
@@ -262,7 +279,7 @@ attendanceRouter.post('/mark', requireRole('admin', 'team_head'), async (req, re
 
     if (e.status !== 'absent') {
       let inAt = window.start;
-      let outAt: typeof inAt | null = window.end <= now() ? window.end : null; // a shift still running has no check out yet
+      let outAt: typeof inAt | null = window.end <= at ? window.end : null; // a shift still running has no check out yet
       if (e.status === 'custom') {
         if (!e.checkIn) { skipped.push({ name: person.name, reason: 'needs a check-in time' }); continue; }
         inAt = atTime(body.date, e.checkIn);
@@ -273,7 +290,7 @@ attendanceRouter.post('/mark', requireRole('admin', 'team_head'), async (req, re
         const scheduled = Math.max(0, window.end.diff(window.start, 'minutes').minutes - shift.breakMinutes);
         outAt = window.start.plus({ minutes: scheduled / 2 });
       }
-      if (inAt > now() || (outAt && outAt > now())) { skipped.push({ name: person.name, reason: 'time is in the future' }); continue; }
+      if (inAt > at || (outAt && outAt > at)) { skipped.push({ name: person.name, reason: 'time is in the future' }); continue; }
       checkIn = inAt.toJSDate();
       checkOut = outAt?.toJSDate() ?? null;
       calc = computeWork(body.date, shift, checkIn, checkOut) as typeof calc;
@@ -286,14 +303,21 @@ attendanceRouter.post('/mark', requireRole('admin', 'team_head'), async (req, re
         by: req.user.id, at: new Date().toISOString(), reason: `Marked by ${req.user.name}`,
         previousCheckIn: existing.check_in ?? null, previousCheckOut: existing.check_out ?? null,
       };
-      await updateAttendanceWithCorrection(existing.id, { checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id }, correction);
+      writes.push(updateAttendanceWithCorrection(existing.id, { checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id }, correction));
     } else {
-      await insertAttendance({ userId: person.id, date: body.date, checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id });
+      writes.push(insertAttendance({ userId: person.id, date: body.date, checkIn: checkIn ?? null, checkOut, ...calc, source, markedBy: req.user.id }));
     }
     saved.push(person.id);
-    if (e.status === 'absent' || e.status === 'half_day') {
-      await notify([person.id], { type: 'attendance', title: e.status === 'absent' ? 'Marked absent' : 'Marked half day', message: `${req.user.name} marked you ${e.status === 'absent' ? 'absent' : 'half day'} on ${body.date}`, link: '/attendance' });
-    }
+    if (e.status === 'absent') notifyAbsent.push(person.id);
+    else if (e.status === 'half_day') notifyHalfDay.push(person.id);
   }
+
+  // All entries were validated above, so the writes are independent and can run
+  // together; notifications are sent once per status after the writes commit.
+  await Promise.all(writes);
+  const notices: Promise<void>[] = [];
+  if (notifyAbsent.length) notices.push(notify(notifyAbsent, { type: 'attendance', title: 'Marked absent', message: `${req.user.name} marked you absent on ${body.date}`, link: '/attendance' }));
+  if (notifyHalfDay.length) notices.push(notify(notifyHalfDay, { type: 'attendance', title: 'Marked half day', message: `${req.user.name} marked you half day on ${body.date}`, link: '/attendance' }));
+  if (notices.length) await Promise.all(notices);
   res.json({ saved: saved.length, skipped });
 });

@@ -1,7 +1,7 @@
-import bcrypt from 'bcryptjs';
 import { mongoConfigured } from '../config.js';
-import { connectDB, disconnectDB, updateUser, userByEmail } from '../db.js';
+import { connectDB, disconnectDB, updateUserAndBumpToken, userByEmail } from '../db.js';
 import { password as passwordRule } from '../utils/http.js';
+import { hashPassword } from '../utils/password.js';
 
 // Recovery for a locked-out admin. Run on the server: it sets the password for ADMIN_EMAIL to ADMIN_PASSWORD.
 if (!mongoConfigured) {
@@ -22,11 +22,11 @@ if (!user || user.role !== 'admin') {
   await disconnectDB();
   process.exit(1);
 }
-await updateUser(user.id, {
-  passwordHash: await bcrypt.hash(check.data, 12),
+// Atomic password write + token_version increment (signs the admin out everywhere).
+await updateUserAndBumpToken(user.id, {
+  passwordHash: await hashPassword(check.data),
   active: true,
   mustChangePassword: false,
-  tokenVersion: user.tokenVersion + 1, // signs the admin out everywhere
 });
 console.log(`Password reset for ${email}. Sign in with the new ADMIN_PASSWORD.`);
 await disconnectDB();

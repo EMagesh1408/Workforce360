@@ -1,7 +1,7 @@
-import bcrypt from 'bcryptjs';
 import { connectDB, disconnectDB, insertUser, listUsers } from '../db.js';
 import { mongoConfigured } from '../config.js';
 import { password as passwordRule } from '../utils/http.js';
+import { hashPassword } from '../utils/password.js';
 import { today } from '../utils/time.js';
 
 if (!mongoConfigured) {
@@ -28,7 +28,7 @@ if (admins.length) {
     name: process.env.ADMIN_NAME || 'System Admin',
     email,
     role: 'admin',
-    passwordHash: await bcrypt.hash(adminPassword, 12),
+    passwordHash: await hashPassword(adminPassword),
     joinDate: today(),
     mustChangePassword: false,
   });

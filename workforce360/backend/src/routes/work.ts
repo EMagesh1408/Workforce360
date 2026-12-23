@@ -58,17 +58,15 @@ workRouter.put('/', async (req, res) => {
   const assignmentChanged = body.assignment !== undefined && body.assignment !== entry?.assignment;
   const patch: Record<string, unknown> = {};
   let finalAssignment = entry?.assignment ?? '';
-  let finalStatus = entry?.status ?? 'not_started';
   if (assignmentChanged) {
     patch.assignment = body.assignment!;
     patch.assignedBy = req.user.id;
     finalAssignment = body.assignment!;
-    if (body.status === undefined) { patch.status = 'not_started'; finalStatus = 'not_started'; }
+    if (body.status === undefined) patch.status = 'not_started';
   }
   if (body.status !== undefined) {
     if (!finalAssignment) throw new HttpError(400, 'Add a work assignment first');
     patch.status = body.status;
-    finalStatus = body.status;
   }
   if (entry) {
     entry = Object.keys(patch).length ? await updateWork(entry.id, patch) : entry;
@@ -91,7 +89,6 @@ workRouter.put('/', async (req, res) => {
   if (body.status && ['completed', 'blocked'].includes(body.status) && entry?.assigned_by && String(entry.assigned_by) !== req.user.id) {
     await notify([entry.assigned_by], { type: 'attendance', title: `Work ${body.status === 'blocked' ? 'blocked' : 'completed'}`, message: `${target.name}: ${finalAssignment}`, link: '/' });
   }
-  void finalStatus;
   res.json({ ok: true });
 });
 

@@ -1,10 +1,10 @@
 import { Router, type Request } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { bumpTokenVersion, logSecurity, updateUser, userByEmail, userById } from '../db.js';
+import { bumpTokenVersion, logSecurity, updateUserAndBumpToken, upgradePasswordHash, userByEmail, userById } from '../db.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
 import { HttpError, parse, password } from '../utils/http.js';
+import { DUMMY_PASSWORD_HASH, hashPassword, isLegacyHash, verifyPassword } from '../utils/password.js';
 import { headedTeam } from '../utils/scope.js';
 import { shiftFor } from '../utils/time.js';
 import { config } from '../config.js';
@@ -22,9 +22,6 @@ const loginLimiter = rateLimit({
   validate: { forwardedHeader: false },
   message: { message: 'Too many attempts. Try again in 15 minutes' },
 });
-
-// Compared against when the email is unknown, so both cases take the same time.
-const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 12);
 
 async function profile(user: AppUser) {
   const [team, shift] = await Promise.all([headedTeam(user), shiftFor(user)]);
@@ -47,10 +44,20 @@ const clientIp = (req: Request) => req.ip ?? null;
 authRouter.post('/login', loginLimiter, async (req, res) => {
   const body = parse(z.object({ email: z.string().trim().toLowerCase().max(200), password: z.string().max(72) }), req.body);
   const found = await userByEmail(body.email, true);
-  const ok = await bcrypt.compare(body.password, found?.passwordHash ?? DUMMY_HASH);
+  const stored = found?.passwordHash ?? DUMMY_PASSWORD_HASH;
+  const ok = await verifyPassword(body.password, stored);
   if (!found || !ok || !found.active) {
     logSecurity('login_failed', { userId: found?.id ?? null, email: body.email, ip: clientIp(req) });
     throw new HttpError(401, 'Email or password is incorrect');
+  }
+  // Upgrade legacy bcrypt hashes in the background of this successful sign-in.
+  // Best-effort: a failed upgrade must never block a correct login.
+  if (isLegacyHash(stored)) {
+    try {
+      await upgradePasswordHash(found.id, stored, await hashPassword(body.password));
+    } catch (err) {
+      console.error('Password hash upgrade failed:', (err as Error).message);
+    }
   }
   setSession(res, found);
   logSecurity('login_success', { userId: found.id, email: found.email, ip: clientIp(req) });
@@ -75,16 +82,16 @@ authRouter.get('/me', requireAuth, async (req, res) => {
 authRouter.post('/change-password', requireAuth, loginLimiter, async (req, res) => {
   const body = parse(z.object({ currentPassword: z.string().max(72), newPassword: password }), req.body);
   const user = (await userById(req.user.id, true))!;
-  if (!(await bcrypt.compare(body.currentPassword, user.passwordHash ?? ''))) {
+  if (!(await verifyPassword(body.currentPassword, user.passwordHash ?? ''))) {
     throw new HttpError(400, 'Current password is incorrect');
   }
   if (body.currentPassword === body.newPassword) throw new HttpError(400, 'Choose a different password');
-  await updateUser(user.id, {
-    passwordHash: await bcrypt.hash(body.newPassword, 12),
+  // Hash + mustChangePassword + token_version bump in one atomic write: the new
+  // password and the end of every other session commit together.
+  const updated = (await updateUserAndBumpToken(user.id, {
+    passwordHash: await hashPassword(body.newPassword),
     mustChangePassword: false,
-  });
-  // Atomic $inc (not read+1) so a racing reset cannot be lost; signs out other devices.
-  const updated = (await bumpTokenVersion(user.id)) ?? (await userById(user.id))!;
+  })) ?? (await userById(user.id))!;
   logSecurity('password_changed', { userId: user.id, email: user.email, ip: clientIp(req) });
   setSession(res, updated!);
   res.json({ user: await profile(updated!) });

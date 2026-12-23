@@ -1,9 +1,8 @@
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import {
-  allShifts, allTeams, bumpTokenVersion, clearHeadForUser, emailsInUse, insertUser, listUsers,
-  logSecurity, shiftById, teamById, updateUser, userByEmail, userById,
+  allShifts, allTeams, clearHeadForUser, emailsInUse, insertUser, listUsers,
+  logSecurity, shiftById, teamById, updateUser, updateUserAndBumpToken, userById,
 } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 import { HttpError, dateKey, idParam, objectId, parse, password } from '../utils/http.js';
@@ -12,6 +11,7 @@ import { assignHead } from './teams.js';
 import { adminIds, notify } from '../utils/notify.js';
 import { today } from '../utils/time.js';
 import { tempPassword } from '../utils/credentials.js';
+import { hashPassword } from '../utils/password.js';
 import { mayResetPassword, type Actor } from '../utils/rules.js';
 import { publicUser, type Ref } from '../dto.js';
 import type { AppUser } from '../types.js';
@@ -80,7 +80,7 @@ usersRouter.post('/', async (req, res) => {
     team: role === 'admin' ? null : (team ?? null),
     shift: role === 'admin' ? null : (body.shift ?? null),
     joinDate: body.joinDate ?? today(),
-    passwordHash: await bcrypt.hash(plain, 12),
+    passwordHash: await hashPassword(plain),
     mustChangePassword: true,
   });
 
@@ -118,13 +118,16 @@ usersRouter.patch('/:id', requireRole('admin'), async (req, res) => {
   const patch: Record<string, unknown> = { ...body };
   if (body.designation === undefined) delete patch.designation; // leave the stored designation alone
   else patch.designation = body.designation || null;
-  if (user.role === 'team_head' && losesHeadship) patch.role = 'employee';
+  // Losing headship demotes a team head, but an explicit role change wins:
+  // promoting a team head to admin must not be overwritten back to employee.
+  if (user.role === 'team_head' && losesHeadship && body.role === undefined) patch.role = 'employee';
   if (patch.role === 'admin') patch.team = null;
   const wasActive = user.active;
 
-  const updated = await updateUser(user.id, patch);
-  // Deactivation ends sessions atomically (a stale read+1 could lose a race).
-  if (wasActive && body.active === false) await bumpTokenVersion(user.id);
+  // Deactivation ends sessions in the same atomic write (a stale read+1 could lose a race).
+  const updated = wasActive && body.active === false
+    ? await updateUserAndBumpToken(user.id, patch)
+    : await updateUser(user.id, patch);
   if (losesHeadship) await clearHeadForUser(user.id);
   res.json({ user: (await refsFor([updated!]))[0] });
 });
@@ -143,11 +146,12 @@ usersRouter.post('/:id/reset-password', async (req, res) => {
     );
   }
   const plain = body.password ?? tempPassword();
-  await updateUser(target.id, {
-    passwordHash: await bcrypt.hash(plain, 12),
+  // New hash + ended sessions commit together (atomic), so no session can
+  // survive in between or race against the reset.
+  await updateUserAndBumpToken(target.id, {
+    passwordHash: await hashPassword(plain),
     mustChangePassword: true, // they choose their own at the next sign in
   });
-  await bumpTokenVersion(target.id); // ends every session they have open (atomic)
   logSecurity('password_reset', { userId: target.id, email: target.email, ip: req.ip ?? null });
   res.json({ temporaryPassword: plain, email: target.email });
 });

@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
-import { allTeams, attList, leaveList, listUsers } from '../db.js';
+import { allShifts, allTeams, attList, leaveList, listUsers } from '../db.js';
 import { HttpError, dateKey, objectId, parse } from '../utils/http.js';
 import { visibleUserIds } from '../utils/scope.js';
 import { sendReport, type Report } from '../utils/export.js';
 import { buildRegister } from '../utils/register.js';
 import { config } from '../config.js';
-import { addDays, datesBetween, isWorkingDay, shiftFor, today } from '../utils/time.js';
+import { DEFAULT_SHIFT, addDays, datesBetween, isWorkingDay, toShiftRules, today, type ShiftRules } from '../utils/time.js';
 
 export const reportsRouter = Router();
 
@@ -51,25 +51,31 @@ reportsRouter.get('/:type', async (req, res) => {
 
   // Start from what the caller may see; filters can only narrow it.
   const visible = await visibleUserIds(req.user);
+  const visibleSet = visible ? new Set(visible) : null;
   let users = await listUsers();
   users = users.filter((u) => u.role !== 'admin');
-  if (visible) users = users.filter((u) => visible.includes(u.id));
+  if (visibleSet) users = users.filter((u) => visibleSet.has(u.id));
   if (q.team) users = users.filter((u) => u.team === q.team);
   if (q.user) users = users.filter((u) => u.id === q.user);
   const ids = users.map((u) => u.id);
   const byId = new Map(users.map((u) => [u.id, u]));
-  const teamRows = await allTeams();
+
+  // Exports must never silently truncate: size limits to the period/population
+  // (attendance ≤ 1 row per person per day; leaves generously above any total).
+  const dayCount = datesBetween(q.from, q.to).length;
+  const [teamRows, recordRows, leaveRows, shiftRows] = await Promise.all([
+    allTeams(),
+    attList({ userIds: ids, from: q.from, to: q.to, limit: Math.max(1000, ids.length * Math.max(dayCount, 1)) }),
+    leaveList({ userIds: ids, fromLte: q.to, toGte: q.from, limit: 100000 }),
+    allShifts(),
+  ]);
+  const records = recordRows.sort((a, b) => a.date.localeCompare(b.date));
+  const leaves = leaveRows.sort((a, b) => a.from_date.localeCompare(b.from_date));
   const teamName = new Map(teamRows.map((t) => [t.id, t.name]));
   const teamOf = (uId: string) => {
     const u = byId.get(uId);
     return u?.team ? teamName.get(u.team) ?? '' : '';
   };
-
-  // Exports must never silently truncate: size limits to the period/population
-  // (attendance ≤ 1 row per person per day; leaves generously above any total).
-  const dayCount = datesBetween(q.from, q.to).length;
-  const records = (await attList({ userIds: ids, from: q.from, to: q.to, limit: Math.max(1000, ids.length * Math.max(dayCount, 1)) })).sort((a, b) => a.date.localeCompare(b.date));
-  const leaves = (await leaveList({ userIds: ids, fromLte: q.to, toGte: q.from, limit: 100000 })).sort((a, b) => a.from_date.localeCompare(b.from_date));
   const who = (id: unknown) => byId.get(String(id))!;
 
   const subtitle = `${q.from} to ${q.to}. Time zone: ${config.timezone}`;
@@ -109,35 +115,47 @@ reportsRouter.get('/:type', async (req, res) => {
       ]),
     };
   } else {
-    const last = q.to < today() ? q.to : today();
-    const rows = await Promise.all(
-      users.map(async (u) => {
-        const shift = await shiftFor({ shift: u.shift });
-        const mine = records.filter((r) => r.user_id === u.id && r.status !== 'absent');
-        const approved = leaves.filter((l) => l.user_id === u.id && l.status === 'approved');
-        const attended = new Set(mine.map((r) => r.date));
-        let leaveDays = 0;
-        let absent = 0;
-        for (const d of datesBetween(q.from > u.joinDate ? q.from : u.joinDate, last)) {
-          if (!isWorkingDay(d, shift)) continue;
-          const leave = approved.find((l) => l.from_date <= d && l.to_date >= d);
-          const onLeave = leave ? (leave.half_day ? 0.5 : 1) : 0;
-          leaveDays += onLeave;
-          // Today is not counted as absent: the day is not over.
-          if (!attended.has(d) && d < today()) absent += 1 - onLeave;
-        }
-        return [
-          u.name,
-          u.team ? teamName.get(u.team) ?? '' : '',
-          mine.length,
-          mine.filter((r) => r.late_minutes > 0).length,
-          leaveDays,
-          absent,
-          hours(mine.reduce((t, r) => t + r.worked_minutes, 0)),
-          hours(mine.reduce((t, r) => t + r.overtime_minutes, 0)),
-        ];
-      }),
-    );
+    const todayKey = today();
+    const last = q.to < todayKey ? q.to : todayKey;
+    const shifts = new Map<string, ShiftRules>(shiftRows.map((s) => [s.id, toShiftRules(s)]));
+    // Group once instead of filtering all records/leaves for every person (O(n²)).
+    const groupByUser = <T extends { user_id: string }>(items: T[]) => {
+      const map = new Map<string, T[]>();
+      for (const item of items) {
+        const list = map.get(item.user_id);
+        if (list) list.push(item);
+        else map.set(item.user_id, [item]);
+      }
+      return map;
+    };
+    const recordsByUser = groupByUser(records);
+    const leavesByUser = groupByUser(leaves);
+    const rows = users.map((u) => {
+      const shift = (u.shift ? shifts.get(u.shift) : undefined) ?? DEFAULT_SHIFT;
+      const mine = (recordsByUser.get(u.id) ?? []).filter((r) => r.status !== 'absent');
+      const approved = (leavesByUser.get(u.id) ?? []).filter((l) => l.status === 'approved');
+      const attended = new Set(mine.map((r) => r.date));
+      let leaveDays = 0;
+      let absent = 0;
+      for (const d of datesBetween(q.from > u.joinDate ? q.from : u.joinDate, last)) {
+        if (!isWorkingDay(d, shift)) continue;
+        const leave = approved.find((l) => l.from_date <= d && l.to_date >= d);
+        const onLeave = leave ? (leave.half_day ? 0.5 : 1) : 0;
+        leaveDays += onLeave;
+        // Today is not counted as absent: the day is not over.
+        if (!attended.has(d) && d < todayKey) absent += 1 - onLeave;
+      }
+      return [
+        u.name,
+        u.team ? teamName.get(u.team) ?? '' : '',
+        mine.length,
+        mine.filter((r) => r.late_minutes > 0).length,
+        leaveDays,
+        absent,
+        hours(mine.reduce((t, r) => t + r.worked_minutes, 0)),
+        hours(mine.reduce((t, r) => t + r.overtime_minutes, 0)),
+      ];
+    });
     report = {
       title: 'Summary',
       subtitle,

@@ -180,16 +180,27 @@ export async function listUsers(opts: { ids?: string[] | null; teamId?: string; 
   return rows.map(toAppUser);
 }
 
-export async function insertUser(u: {
+export type NewUserInput = {
   name: string; email: string; passwordHash: string; role: Role; designation?: string | null;
   team?: string | null; shift?: string | null; joinDate: string; mustChangePassword?: boolean; active?: boolean;
-}): Promise<AppUser> {
-  const row = await run(async () => toRow<UserRow>(await User.create({
-    name: u.name, email: u.email, password_hash: u.passwordHash, role: u.role,
-    designation: u.designation ?? null, team_id: u.team ?? null, shift_id: u.shift ?? null,
-    join_date: u.joinDate, must_change_password: u.mustChangePassword ?? true, active: u.active ?? true,
-  })));
+};
+
+const newUserDoc = (u: NewUserInput) => ({
+  name: u.name, email: u.email, password_hash: u.passwordHash, role: u.role,
+  designation: u.designation ?? null, team_id: u.team ?? null, shift_id: u.shift ?? null,
+  join_date: u.joinDate, must_change_password: u.mustChangePassword ?? true, active: u.active ?? true,
+});
+
+export async function insertUser(u: NewUserInput): Promise<AppUser> {
+  const row = await run(async () => toRow<UserRow>(await User.create(newUserDoc(u))));
   return toAppUser(row);
+}
+
+/** Insert a batch of users in one round trip, preserving input order. */
+export async function insertUsers(users: NewUserInput[]): Promise<AppUser[]> {
+  if (!users.length) return [];
+  const rows = await run(async () => toRows<UserRow>(await User.insertMany(users.map(newUserDoc), { ordered: true })));
+  return rows.map(toAppUser);
 }
 
 const USER_PATCH: Record<string, string> = {
@@ -214,6 +225,33 @@ export async function bumpTokenVersion(id: string): Promise<AppUser | null> {
     await User.findOneAndUpdate({ _id: id }, { $inc: { token_version: 1 } }, { returnDocument: 'after' }).lean(),
   ));
   return row ? toAppUser(row) : null;
+}
+
+/**
+ * Update a user and increment token_version in one atomic write. Password
+ * changes/resets use this so the new hash and the invalidation of old sessions
+ * commit together: no window where the new password works with an old token
+ * version, and no window where old sessions survive after the password changed.
+ */
+export async function updateUserAndBumpToken(id: string, patch: Record<string, unknown>): Promise<AppUser | null> {
+  const set = snakePatch(patch, USER_PATCH);
+  const row = await run(async () => toRow<UserRow | null>(
+    await User.findOneAndUpdate(
+      { _id: id },
+      { ...(Object.keys(set).length ? { $set: set } : {}), $inc: { token_version: 1 } },
+      { returnDocument: 'after', runValidators: true },
+    ).lean(),
+  ));
+  return row ? toAppUser(row) : null;
+}
+
+/**
+ * Replace a still-current password hash with a fresh one (used to upgrade a
+ * legacy bcrypt hash to scrypt after a successful sign-in). The previous-hash
+ * guard means a concurrent password change is never overwritten.
+ */
+export async function upgradePasswordHash(id: string, previousHash: string, passwordHash: string): Promise<void> {
+  await run(() => User.updateOne({ _id: id, password_hash: previousHash }, { $set: { password_hash: passwordHash } }));
 }
 
 export async function emailsInUse(emails: string[]): Promise<string[]> {
@@ -247,6 +285,11 @@ export async function updateTeam(id: string, patch: Record<string, unknown>): Pr
 }
 export async function clearHeadForUser(userId: string): Promise<void> {
   await run(() => Team.updateMany({ head_id: userId }, { $set: { head_id: null } }));
+}
+/** Clear any team whose head is one of these users, in one query. */
+export async function clearHeadForUsers(userIds: string[]): Promise<void> {
+  if (!userIds.length) return;
+  await run(() => Team.updateMany({ head_id: { $in: userIds } }, { $set: { head_id: null } }));
 }
 export async function deleteTeam(id: string): Promise<void> {
   await run(() => Team.deleteOne({ _id: id }));

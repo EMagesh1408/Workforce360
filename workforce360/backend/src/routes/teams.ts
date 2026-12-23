@@ -1,15 +1,15 @@
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import {
-  allTeams, clearHeadForUser, deleteTeam as dbDeleteTeam, emailsInUse, insertTeam, insertUser,
+  allTeams, clearHeadForUser, clearHeadForUsers, deleteTeam as dbDeleteTeam, emailsInUse, insertTeam, insertUsers,
   listUsers, shiftById, teamById, teamHasActiveMembers, unassignTeamFromUsers, updateTeam, updateUser, userById,
 } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
 import { HttpError, idParam, objectId, parse } from '../utils/http.js';
 import { headedTeam } from '../utils/scope.js';
-import { notify } from '../utils/notify.js';
+import { adminIds, notify } from '../utils/notify.js';
 import { tempPassword } from '../utils/credentials.js';
+import { hashPassword } from '../utils/password.js';
 import { today } from '../utils/time.js';
 import { teamApi } from '../dto.js';
 
@@ -25,16 +25,32 @@ const schema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #14b8a6').optional(),
 });
 
+/** The team shape returned after a change, with its head resolved so the UI can render it immediately. */
+async function teamResponse(id: string) {
+  const team = (await teamById(id))!;
+  const head = team.head_id ? await userById(team.head_id) : null;
+  return teamApi(team, head ? { _id: head.id, name: head.name } : null);
+}
+
 teamsRouter.get('/', requireRole('admin', 'team_head'), async (req, res) => {
   const own = req.user.role === 'admin' ? null : await headedTeam(req.user);
   const teams = await allTeams(req.user.role === 'admin' ? undefined : { ids: own ? [own.id] : [] });
-  const people = teams.length ? await listUsers({ teamId: undefined, activeOnly: true }).then((all) => all.filter((u) => teams.some((t) => t.id === u.team))) : [];
+  const teamIds = new Set(teams.map((t) => t.id));
+  const people = teams.length
+    ? await listUsers({ teamId: undefined, activeOnly: true }).then((all) => all.filter((u) => u.team && teamIds.has(u.team)))
+    : [];
+  const peopleByTeam = new Map<string, typeof people>();
+  for (const p of people) {
+    const rows = peopleByTeam.get(p.team!);
+    if (rows) rows.push(p);
+    else peopleByTeam.set(p.team!, [p]);
+  }
   const headIds = [...new Set(teams.map((t) => t.head_id).filter((x): x is string => Boolean(x)))];
   const heads = headIds.length ? await listUsers({ ids: headIds }) : [];
   const headName = new Map(heads.map((h) => [h.id, h.name]));
   res.json({
     teams: teams.map((t) => {
-      const list = people.filter((p) => p.team === t.id);
+      const list = peopleByTeam.get(t.id) ?? [];
       return teamApi(t, t.head_id ? { _id: t.head_id, name: headName.get(t.head_id) ?? '' } : null, list.length,
         list.map((p) => ({ _id: p.id, name: p.name, email: p.email, designation: p.designation ?? '', role: p.role })));
     }),
@@ -89,29 +105,32 @@ async function assertHeadAssignable(headId?: string | null) {
  * so a team never points at someone who has left it.
  */
 async function changeMembers(teamId: string, add: string[] = [], remove: string[] = []) {
+  type Move = { id: string; role: string; nextTeam: string | null };
+  const apply = async (moves: Move[]) => {
+    const clearIds: string[] = [];
+    const writes: Promise<unknown>[] = [];
+    for (const m of moves) {
+      if (m.role === 'team_head') clearIds.push(m.id);
+      writes.push(updateUser(m.id, m.role === 'team_head' ? { role: 'employee', team: m.nextTeam } : { team: m.nextTeam }));
+    }
+    if (clearIds.length) await clearHeadForUsers(clearIds);
+    if (writes.length) await Promise.all(writes);
+  };
+
   if (add.length) {
     await assertMembersAssignable(add);
-    const people = await listUsers({ ids: add });
-    for (const person of people) {
-      if (person.team === teamId) continue;
-      if (person.role === 'team_head') {
-        await clearHeadForUser(person.id);
-        await updateUser(person.id, { role: 'employee', team: teamId });
-      } else {
-        await updateUser(person.id, { team: teamId });
-      }
-    }
+    const moves: Move[] = (await listUsers({ ids: add }))
+      .filter((p) => p.team !== teamId)
+      .map((p) => ({ id: p.id, role: p.role, nextTeam: teamId }));
+    await apply(moves);
   }
+  // Fetch removals after additions so someone in both lists still ends up out
+  // of the team (same last-write order as the old sequential loop).
   if (remove.length) {
-    const people = await listUsers({ ids: remove });
-    for (const person of people.filter((p) => p.team === teamId)) {
-      if (person.role === 'team_head') {
-        await clearHeadForUser(person.id);
-        await updateUser(person.id, { role: 'employee', team: null });
-      } else {
-        await updateUser(person.id, { team: null });
-      }
-    }
+    const moves: Move[] = (await listUsers({ ids: remove }))
+      .filter((p) => p.team === teamId)
+      .map((p) => ({ id: p.id, role: p.role, nextTeam: null }));
+    await apply(moves);
   }
 }
 
@@ -122,7 +141,7 @@ teamsRouter.post('/', requireRole('admin'), async (req, res) => {
   const team = await insertTeam(body);
   await changeMembers(team.id, members);
   if (head) await assignHead(team.id, head);
-  res.status(201).json({ team: teamApi((await teamById(team.id))!) });
+  res.status(201).json({ team: await teamResponse(team.id) });
 });
 
 // ---- One-step team building: create the team, its head and its members (new or existing) together ----
@@ -162,47 +181,76 @@ async function assertShift(shift?: string | null) {
   if (shift && !(await shiftById(shift))) throw new HttpError(400, 'That shift does not exist');
 }
 
-async function createEmployee(p: NewPerson, team: string, shift?: string | null) {
-  const plain = tempPassword();
-  const user = await insertUser({
-    name: p.name,
-    email: p.email,
-    designation: p.designation || null,
-    role: 'employee',
+type PreparedPerson = { person: NewPerson; plain: string; passwordHash: string };
+
+/**
+ * Hash all new passwords in parallel (scrypt runs on libuv's worker pool) and
+ * BEFORE any database write, so slow hashing can never leave a half-built team
+ * or half-added people behind if the request is aborted or hashing fails.
+ */
+async function prepareEmployees(people: NewPerson[]): Promise<PreparedPerson[]> {
+  return Promise.all(
+    people.map(async (person) => {
+      const plain = tempPassword();
+      return { person, plain, passwordHash: await hashPassword(plain) };
+    }),
+  );
+}
+
+/** Insert all prepared people in one batch, keeping credentials in input order. */
+async function insertEmployees(prepared: PreparedPerson[], team: string, shift?: string | null) {
+  if (!prepared.length) return [];
+  const joinDate = today();
+  const created = await insertUsers(prepared.map(({ person, passwordHash }) => ({
+    name: person.name,
+    email: person.email,
+    designation: person.designation || null,
+    role: 'employee' as const,
     team,
     shift: shift ?? null,
-    joinDate: today(),
-    passwordHash: await bcrypt.hash(plain, 12),
+    joinDate,
+    passwordHash,
     mustChangePassword: true,
-  });
-  return { id: user.id as string, credential: { name: user.name, email: user.email, role: 'employee', temporaryPassword: plain } as Credential };
+  })));
+  return created.map((user, i) => ({
+    id: user.id,
+    credential: { name: user.name, email: user.email, role: 'employee', temporaryPassword: prepared[i].plain } as Credential,
+  }));
 }
 
 teamsRouter.post('/build', requireRole('admin'), async (req, res) => {
   const b = parse(buildSchema, req.body);
-  if ((await allTeams()).some((t) => t.name.toLowerCase() === b.name.trim().toLowerCase())) {
+  const newPeople = [...(b.newHead ? [b.newHead] : []), ...(b.newMembers ?? [])];
+  // Every validation is a read; run them together instead of serially.
+  const [teams] = await Promise.all([
+    allTeams(),
+    assertShift(b.shift),
+    assertNewPeople(newPeople),
+    // Existing members/head are validated before the team or any user is created.
+    assertMembersAssignable(b.members),
+    assertHeadAssignable(b.head),
+  ]);
+  if (teams.some((t) => t.name.toLowerCase() === b.name.trim().toLowerCase())) {
     throw new HttpError(409, 'A team with that name already exists');
   }
-  await assertShift(b.shift);
-  await assertNewPeople([...(b.newHead ? [b.newHead] : []), ...(b.newMembers ?? [])]);
-  // Existing members/head are validated before the team or any user is created.
-  await assertMembersAssignable(b.members);
-  await assertHeadAssignable(b.head);
+  const prepared = await prepareEmployees(newPeople);
 
-  const { head, newHead, members, newMembers, shift: _shift, ...fields } = b;
+  const { head, newHead, members, newMembers: _newMembers, shift: _shift, ...fields } = b;
   const team = await insertTeam(fields);
   await changeMembers(team.id, members);
 
   const credentials: Credential[] = [];
   let headId: string | null = head ?? null;
-  if (newHead) {
-    const made = await createEmployee(newHead, team.id, b.shift);
-    headId = made.id;
-    credentials.push({ ...made.credential, role: 'team_head' });
+  if (prepared.length) {
+    const made = await insertEmployees(prepared, team.id, b.shift);
+    if (newHead) {
+      headId = made[0].id;
+      credentials.push({ ...made[0].credential, role: 'team_head' });
+    }
+    for (let i = newHead ? 1 : 0; i < made.length; i++) credentials.push(made[i].credential);
   }
-  for (const person of newMembers ?? []) credentials.push((await createEmployee(person, team.id, b.shift)).credential);
   if (headId) await assignHead(team.id, headId);
-  res.status(201).json({ team: teamApi((await teamById(team.id))!), credentials });
+  res.status(201).json({ team: await teamResponse(team.id), credentials });
 });
 
 // Add brand-new people to a team. Admins can use any team; a team head only their own (use "mine" as the id).
@@ -221,17 +269,13 @@ teamsRouter.post('/:id/people', requireRole('admin', 'team_head'), async (req, r
   );
   if (isHead && b.people.some((p) => p.asHead)) throw new HttpError(403, 'Only an admin can change the team head');
   if (b.people.filter((p) => p.asHead).length > 1) throw new HttpError(400, 'A team has only one head');
-  await assertShift(b.shift);
-  await assertNewPeople(b.people);
+  await Promise.all([assertShift(b.shift), assertNewPeople(b.people)]);
+  const prepared = await prepareEmployees(b.people);
 
-  const { adminIds } = await import('../utils/notify.js');
-  const credentials: Credential[] = [];
-  let headId: string | null = null;
-  for (const person of b.people) {
-    const made = await createEmployee(person, team.id, b.shift);
-    if (person.asHead) { headId = made.id; credentials.push({ ...made.credential, role: 'team_head' }); } else credentials.push(made.credential);
-  }
-  if (headId) await assignHead(team.id, headId);
+  const made = await insertEmployees(prepared, team.id, b.shift);
+  const credentials: Credential[] = made.map((m, i) => (b.people[i].asHead ? { ...m.credential, role: 'team_head' } : m.credential));
+  const head = made.find((_, i) => b.people[i].asHead);
+  if (head) await assignHead(team.id, head.id);
   if (isHead) {
     await notify(await adminIds(), { type: 'people', title: 'New employees added', message: `${req.user.name} added ${b.people.length} to ${team.name}`, link: '/people' });
   }
@@ -248,7 +292,7 @@ teamsRouter.patch('/:id', requireRole('admin'), async (req, res) => {
   if (!updated) throw new HttpError(404, 'Team not found');
   await changeMembers(id, addMembers, removeMembers);
   if (head !== undefined) await assignHead(id, head);
-  res.json({ team: teamApi((await teamById(id))!) });
+  res.json({ team: await teamResponse(id) });
 });
 
 teamsRouter.delete('/:id', requireRole('admin'), async (req, res) => {

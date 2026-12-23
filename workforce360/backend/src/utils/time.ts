@@ -21,20 +21,41 @@ export const DEFAULT_SHIFT: ShiftRules = {
   workingDays: [1, 2, 3, 4, 5],
 };
 
+const DAY_MS = 86400000;
+/** UTC milliseconds for a YYYY-MM-DD key (calendar arithmetic, no zone/DST surprises). */
+const dayMs = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+};
+const isoOfMs = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
 export const now = () => DateTime.now().setZone(config.timezone);
 export const today = () => now().toISODate()!;
 export const atTime = (date: string, time: string) => DateTime.fromISO(`${date}T${time}`, { zone: config.timezone });
-export const addDays = (date: string, n: number) => DateTime.fromISO(date).plus({ days: n }).toISODate()!;
+// Plain date-key arithmetic: much faster than parsing with Luxon on every step
+// of the reports/register/dashboard date loops, and identical for date-only keys.
+export const addDays = (date: string, n: number) => isoOfMs(dayMs(date) + n * DAY_MS);
+
+export type ShiftRowLike = {
+  name: string; start_time: string; end_time: string;
+  break_minutes: number; grace_minutes: number; working_days?: number[] | null;
+};
+
+/** Convert a stored shift row into the rules shape the time helpers consume. */
+export function toShiftRules(row: ShiftRowLike): ShiftRules {
+  return {
+    name: row.name, startTime: row.start_time, endTime: row.end_time,
+    breakMinutes: row.break_minutes, graceMinutes: row.grace_minutes,
+    workingDays: row.working_days ?? [1, 2, 3, 4, 5],
+  };
+}
 
 /** A person's shift rules, falling back to the company default (09:00–18:00, Mon–Fri). */
 export async function shiftFor(user: { shift?: string | null }): Promise<ShiftRules> {
   if (!user.shift) return DEFAULT_SHIFT;
   const row = await shiftById(user.shift);
   if (!row) return DEFAULT_SHIFT;
-  return {
-    name: row.name, startTime: row.start_time, endTime: row.end_time,
-    breakMinutes: row.break_minutes, graceMinutes: row.grace_minutes, workingDays: row.working_days ?? [1, 2, 3, 4, 5],
-  };
+  return toShiftRules(row);
 }
 
 export type { AppUser };
@@ -47,11 +68,13 @@ export function shiftWindow(date: string, shift: ShiftRules) {
 }
 
 export const isWorkingDay = (date: string, shift: ShiftRules) =>
-  shift.workingDays.includes(DateTime.fromISO(date).weekday);
+  // Luxon weekday: 1 = Monday … 7 = Sunday.
+  shift.workingDays.includes(((new Date(dayMs(date)).getUTCDay() + 6) % 7) + 1);
 
 export function datesBetween(from: string, to: string) {
   const dates: string[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
+  const end = dayMs(to);
+  for (let ms = dayMs(from); ms <= end; ms += DAY_MS) dates.push(isoOfMs(ms));
   return dates;
 }
 
